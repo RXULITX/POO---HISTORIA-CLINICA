@@ -1,0 +1,4889 @@
+<!DOCTYPE html>
+    <html lang="es">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Portal de Salud - Pacientes Evaluados</title>
+        <!-- Librería para leer archivos Excel en el navegador (mantenida por compatibilidad en código interno) -->
+        <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+        <!-- Librería Chart.js para renderizar los gráficos -->
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+        <style>
+            :root {
+                --primary-color: #00796b;
+                --primary-hover: #004d40;
+                --secondary-color: #3f51b5;
+                --bg-color: #f4f6f8;
+                --card-bg: #ffffff;
+                --text-color: #333333;
+                --border-color: #e0e0e0;
+            }
+
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            }
+
+            body {
+                background-color: var(--bg-color);
+                color: var(--text-color);
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+            }
+
+            /* Contenedor de Login */
+            .login-container {
+                background-color: var(--card-bg);
+                padding: 2.5rem;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+                width: 100%;
+                max-width: 400px;
+            }
+
+            .login-container h2 {
+                margin-bottom: 1.5rem;
+                color: var(--primary-color);
+                text-align: center;
+            }
+
+            .form-group {
+                margin-bottom: 1.25rem;
+            }
+
+            .form-group label {
+                display: block;
+                margin-bottom: 0.5rem;
+                font-size: 0.9rem;
+                font-weight: 600;
+            }
+
+            .form-group input {
+                width: 100%;
+                padding: 0.75rem;
+                border: 1px solid var(--border-color);
+                border-radius: 4px;
+                font-size: 1rem;
+                outline: none;
+                transition: border-color 0.2s;
+            }
+
+            .form-group input:focus {
+                border-color: var(--primary-color);
+            }
+
+            .btn {
+                width: 100%;
+                padding: 0.75rem;
+                border: none;
+                border-radius: 4px;
+                background-color: var(--primary-color);
+                color: white;
+                font-size: 1rem;
+                font-weight: bold;
+                cursor: pointer;
+                transition: background-color 0.2s;
+            }
+
+            .btn:hover {
+                background-color: var(--primary-hover);
+            }
+
+            .error-message {
+                color: #d32f2f;
+                font-size: 0.85rem;
+                margin-top: 0.5rem;
+                display: none;
+                text-align: center;
+            }
+
+            /* Contenedor del Dashboard */
+            .dashboard-container {
+                display: none;
+                width: 100%;
+                max-width: 950px;
+                background-color: var(--card-bg);
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+                overflow: hidden;
+                margin: 20px;
+            }
+
+            .dashboard-header {
+                background-color: var(--primary-color);
+                color: white;
+                padding: 1.5rem;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+
+            .dashboard-header h1 {
+                font-size: 1.5rem;
+            }
+
+            .btn-logout {
+                background-color: transparent;
+                border: 1px solid white;
+                color: white;
+                padding: 0.5rem 1rem;
+                border-radius: 4px;
+                cursor: pointer;
+                transition: background-color 0.2s;
+            }
+
+            .btn-logout:hover {
+                background-color: rgba(255, 255, 255, 0.1);
+            }
+
+            .dashboard-nav {
+                display: flex;
+                background-color: #eceff1;
+                border-bottom: 1px solid var(--border-color);
+            }
+
+            .nav-tab {
+                flex: 1;
+                padding: 1rem;
+                text-align: center;
+                background: none;
+                border: none;
+                font-size: 1rem;
+                font-weight: 600;
+                color: #555;
+                cursor: pointer;
+                transition: background-color 0.2s, color 0.2s;
+            }
+
+            .nav-tab:hover {
+                background-color: #e0e0e0;
+            }
+
+            .nav-tab.active {
+                background-color: var(--card-bg);
+                color: var(--primary-color);
+                border-bottom: 3px solid var(--primary-color);
+            }
+
+            .dashboard-content {
+                padding: 2rem;
+                min-height: 400px;
+            }
+
+            .tab-panel {
+                display: none;
+            }
+
+            .tab-panel.active {
+                display: block;
+            }
+
+            .tab-panel h2 {
+                margin-bottom: 1rem;
+                color: var(--primary-color);
+            }
+
+            /* Selector de Vista (Provincia / Distrito) */
+            .view-selector {
+                margin-bottom: 1.5rem;
+                display: flex;
+                gap: 1.5rem;
+                align-items: center;
+                font-weight: 600;
+            }
+
+            .view-selector label {
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+            }
+
+            /* Tablas de datos */
+            .table-responsive {
+                overflow-y: auto;
+                max-height: 450px;
+                border: 1px solid var(--border-color);
+                border-radius: 6px;
+            }
+
+            table {
+                width: 100%;
+                border-collapse: collapse;
+            }
+
+            th, td {
+                padding: 0.75rem 1rem;
+                text-align: left;
+                border-bottom: 1px solid var(--border-color);
+                font-size: 0.9rem;
+            }
+
+            th {
+                background-color: #f1f1f1;
+                font-weight: 600;
+                position: sticky;
+                top: 0;
+                z-index: 1;
+            }
+
+            .text-right {
+                text-align: right;
+            }
+
+            .percent-badge {
+                display: inline-block;
+                min-width: 54px;
+                padding: 0.2rem 0.5rem;
+                border-radius: 12px;
+                background-color: #e0f2f1;
+                color: var(--primary-color);
+                font-weight: 700;
+                font-size: 0.85rem;
+                text-align: center;
+            }
+
+            /* Estilos del Contenedor de Gráficos (Estilo Oscuro) */
+            .chart-container {
+                background-color: #060a13; 
+                padding: 1.5rem;
+                border-radius: 8px;
+                margin-top: 1.5rem;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+                display: none;
+                height: 450px;
+            }
+        </style>
+    </head>
+    <body>
+
+        <!-- SECCIÓN DE LOGIN -->
+        <div id="loginSection" class="login-container">
+            <h2>Control de Salud</h2>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label for="identifier">DNI</label>
+                    <input type="text" id="identifier" placeholder="12345678" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Contraseña</label>
+                    <input type="password" id="password" placeholder="Ingrese su contraseña" required>
+                </div>
+                <button type="submit" class="btn">Ingresar</button>
+                <div id="errorMessage" class="error-message"></div>
+            </form>
+        </div>
+
+        <!-- SECCIÓN DEL DASHBOARD -->
+        <div id="dashboardSection" class="dashboard-container">
+            <header class="dashboard-header">
+                <h1 id="welcomeTitle">Bienvenido</h1>
+                <button class="btn-logout" id="logoutBtn">Cerrar Sesión</button>
+            </header>
+
+            <nav class="dashboard-nav">
+                <button class="nav-tab active" data-target="casosAnemia">Casos de Anemia</button>
+                <button class="nav-tab" data-target="equipamientoSalud">Equipamiento de Salud</button>
+                <button class="nav-tab" data-target="habitosAlimenticios">Hábitos Alimenticios</button>
+            </nav>
+
+            <main class="dashboard-content">
+                <!-- Pestaña 1: Casos de Anemia -->
+                <div id="casosAnemia" class="tab-panel active">
+                    <h2>Total de Pacientes Evaluados</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Visualización de datos consolidados para la región San Martín.</p>
+                    
+                    <div class="view-selector" id="viewSelector" style="display: flex;">
+                        <span>Visualizar por:</span>
+                        <label>
+                            <input type="radio" name="viewType" value="provincia" checked> Provincia
+                        </label>
+                        <label>
+                            <input type="radio" name="viewType" value="distrito"> Distrito
+                        </label>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table id="statsTable">
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocation">Ubicación</th>
+                                    <th class="text-right">Total Pacientes Evaluados</th>
+                                    <th class="text-right">Porcentaje</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainer" style="display: block;">
+                        <canvas id="statsChart"></canvas>
+                    </div>
+
+                    <!-- Sección: Distribución por Género -->
+                    <h2 style="margin-top: 2.5rem;">Distribución por Género</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Casos de anemia según género (femenino / masculino), con porcentaje por ubicación.</p>
+                    <div class="table-responsive">
+                        <table id="statsTableGenero">
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocationGenero">Ubicación</th>
+                                    <th class="text-right">Femenino</th>
+                                    <th class="text-right">% Femenino</th>
+                                    <th class="text-right">Masculino</th>
+                                    <th class="text-right">% Masculino</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyGenero"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainerGenero" style="display: block;">
+                        <canvas id="statsChartGenero"></canvas>
+                    </div>
+
+                    <!-- Sección: Diagnóstico por Ubicación -->
+                    <h2 style="margin-top: 2.5rem;">Diagnóstico por Ubicación</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Distribución de los distintos diagnósticos de anemia según ubicación.</p>
+                    <div class="table-responsive">
+                        <table id="statsTableDiag">
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocationDiag">Ubicación</th>
+                                    <th class="text-right">Deficiencia de hierro (sin esp.)</th>
+                                    <th class="text-right">Sec. a pérdida de sangre (crónica)</th>
+                                    <th class="text-right">Otras por deficiencia de hierro</th>
+                                    <th class="text-right">Tipo no especificado</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyDiag"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- Sección: Grado de Severidad por Género y Ubicación -->
+                    <h2 style="margin-top: 2.5rem;">Grado de Severidad por Género</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Grado de anemia (leve, moderado, severo) desagregado por género y ubicación.</p>
+                    <div class="table-responsive">
+                        <table id="statsTableGrado">
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocationGrado">Ubicación</th>
+                                    <th class="text-right" style="color:#e91e63;">Leve (F)</th>
+                                    <th class="text-right" style="color:#2196f3;">Leve (M)</th>
+                                    <th class="text-right" style="color:#e91e63;">Moderado (F)</th>
+                                    <th class="text-right" style="color:#2196f3;">Moderado (M)</th>
+                                    <th class="text-right" style="color:#e91e63;">Severo (F)</th>
+                                    <th class="text-right" style="color:#2196f3;">Severo (M)</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyGrado"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainerGrado" style="display: block;">
+                        <canvas id="statsChartGrado"></canvas>
+                    </div>
+                </div>
+
+                <!-- Pestaña 2: Equipamiento de Salud -->
+                <div id="equipamientoSalud" class="tab-panel">
+                    <h2>Inventario de Equipamiento de Salud</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Visualización de datos consolidados de equipamiento por ubicación.</p>
+                    
+                    <div class="view-selector" id="viewSelectorEquip" style="display: flex;">
+                        <span>Visualizar por:</span>
+                        <label>
+                            <input type="radio" name="viewTypeEquip" value="provincia" checked> Provincia
+                        </label>
+                        <label>
+                            <input type="radio" name="viewTypeEquip" value="distrito"> Distrito
+                        </label>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocationEquip">Ubicación</th>
+                                    <th class="text-right">Total Equipos/Registros</th>
+                                    <th class="text-right">Porcentaje</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyEquip"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainerEquip" style="display: block;">
+                        <canvas id="statsChartEquip"></canvas>
+                    </div>
+
+                    <!-- Sección: Estado del Equipamiento -->
+                    <h2 style="margin-top: 2.5rem;">Estado del Equipamiento</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Cantidad y porcentaje de equipos según su estado actual (Bueno, Regular, Malo, Muy Malo, Nuevo, Chatarra, Residuo de Aparato Electrónico) por ubicación.</p>
+                    <div class="table-responsive">
+                        <table id="statsTableEstado">
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocationEstado">Ubicación</th>
+                                    <th class="text-right" style="color:#2e7d32;">Bueno</th>
+                                    <th class="text-right" style="color:#ef6c00;">Regular</th>
+                                    <th class="text-right" style="color:#c62828;">Malo</th>
+                                    <th class="text-right" style="color:#7b1fa2;">Muy Malo</th>
+                                    <th class="text-right" style="color:#1565c0;">Nuevo</th>
+                                    <th class="text-right" style="color:#616161;">Chatarra</th>
+                                    <th class="text-right" style="color:#00838f;">Residuo Aparato Elec.</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyEstado"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainerEstado" style="display: block;">
+                        <canvas id="statsChartEstado"></canvas>
+                    </div>
+                </div>
+
+                <!-- Pestaña 3: Hábitos Alimenticios -->
+                <div id="habitosAlimenticios" class="tab-panel">
+                    <h2>Estadísticas de Hábitos Alimenticios</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Visualización de hábitos de alimentación segmentados por género, número de comidas y calidad.</p>
+                    
+                    <div class="view-selector" id="viewSelectorHabitos" style="display: flex; flex-wrap: wrap; gap: 1.5rem;">
+                        <div>
+                            <span>Visualizar por:</span>
+                            <label>
+                                <input type="radio" name="viewTypeHabitos" value="provincia" checked> Provincia
+                            </label>
+                            <label>
+                                <input type="radio" name="viewTypeHabitos" value="distrito"> Distrito
+                            </label>
+                        </div>
+                        <div>
+                            <span>Métrica del Gráfico:</span>
+                            <select id="habitoChartMetric" style="padding: 0.3rem; border-radius: 4px; border: 1px solid var(--border-color); outline: none;">
+                                <option value="sexo">Sexo (Femenino vs Masculino)</option>
+                                <option value="comidas">Número de comidas (Menos de 3 vs 3 a 5)</option>
+                                <option value="calidad">Calidad (Buena vs Regular)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th id="tableHeaderLocationHabitos">Ubicación</th>
+                                    <th class="text-right">Femenino</th>
+                                    <th class="text-right">Masculino</th>
+                                    <th class="text-right">Comidas &lt; 3</th>
+                                    <th class="text-right">Comidas 3 a 5</th>
+                                    <th class="text-right">Buena</th>
+                                    <th class="text-right">Regular</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyHabitos"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainerHabitos" style="display: block;">
+                        <canvas id="statsChartHabitos"></canvas>
+                    </div>
+
+                    <!-- Sección: Número de Comidas y Calidad por Género -->
+                    <h2 style="margin-top: 2.5rem;">Comidas y Calidad por Género</h2>
+                    <p style="margin-bottom: 1rem; color: #555;">Porcentaje de número de comidas al día y de calidad de la alimentación, para cada género.</p>
+                    <div class="table-responsive">
+                        <table id="statsTableGeneroHabitos">
+                            <thead>
+                                <tr>
+                                    <th>Género</th>
+                                    <th class="text-right" style="color:#ff9800;">Menos de 3 comidas</th>
+                                    <th class="text-right" style="color:#ff9800;">% Menos de 3</th>
+                                    <th class="text-right" style="color:#4caf50;">3 a 5 comidas</th>
+                                    <th class="text-right" style="color:#4caf50;">% 3 a 5</th>
+                                    <th class="text-right" style="color:#9c27b0;">Buena</th>
+                                    <th class="text-right" style="color:#9c27b0;">% Buena</th>
+                                    <th class="text-right" style="color:#795548;">Regular</th>
+                                    <th class="text-right" style="color:#795548;">% Regular</th>
+                                    <th class="text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody id="statsTableBodyGeneroHabitos"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="chart-container" id="chartContainerGeneroHabitos" style="display: block;">
+                        <canvas id="statsChartGeneroHabitos"></canvas>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <script>
+            // Elementos Generales de Login y Navegación
+            const loginSection = document.getElementById('loginSection');
+            const dashboardSection = document.getElementById('dashboardSection');
+            const loginForm = document.getElementById('loginForm');
+            const identifierInput = document.getElementById('identifier');
+            const passwordInput = document.getElementById('password');
+            const errorMessage = document.getElementById('errorMessage');
+            const welcomeTitle = document.getElementById('welcomeTitle');
+            const logoutBtn = document.getElementById('logoutBtn');
+
+            const tabs = document.querySelectorAll('.nav-tab');
+            const panels = document.querySelectorAll('.tab-panel');
+
+            loginForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const identifier = identifierInput.value.trim();
+                const password = passwordInput.value.trim();
+
+                if (identifier.length >= 8 && password.length >= 4) {
+                    loginSection.style.display = 'none';
+                    dashboardSection.style.display = 'block';
+                    document.body.style.alignItems = 'flex-start';
+                    welcomeTitle.textContent = `Bienvenido: ${identifier}`;
+                    errorMessage.style.display = 'none';
+                    
+                    // Carga inicial de datos al ingresar
+                    actualizarTabla();
+                    actualizarTablaEquip();
+                    actualizarTablaHabitos();
+                } else {
+                    errorMessage.textContent = "Ingrese un DNI/Correo válido (mín. 8 caracteres) y clave (mín. 4 caracteres).";
+                    errorMessage.style.display = 'block';
+                }
+            });
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    panels.forEach(p => p.classList.remove('active'));
+                    tab.classList.add('active');
+                    const targetId = tab.getAttribute('data-target');
+                    document.getElementById(targetId).classList.add('active');
+
+                    // Asegurar repintado correcto al cambiar de pestaña
+                    if (targetId === 'casosAnemia') {
+                        actualizarTabla();
+                    } else if (targetId === 'equipamientoSalud') {
+                        actualizarTablaEquip();
+                    } else if (targetId === 'habitosAlimenticios') {
+                        actualizarTablaHabitos();
+                    }
+                });
+            });
+
+            logoutBtn.addEventListener('click', () => {
+                dashboardSection.style.display = 'none';
+                loginSection.style.display = 'block';
+                document.body.style.alignItems = 'center';
+                loginForm.reset();
+            });
+
+
+            // ================================================================
+            // PROCESAMIENTO EXCLUSIVO: CASOS ANEMIA
+            // Datos cargados desde: v_casos_anemia_202606301715.csv (59,207 registros)
+            // ================================================================
+            const viewSelector = document.getElementById('viewSelector');
+            const statsTableBody = document.getElementById('statsTableBody');
+            const tableHeaderLocation = document.getElementById('tableHeaderLocation');
+            const radioButtons = document.querySelectorAll('input[name="viewType"]');
+
+            const provinciasTotales = {
+                "SAN MARTIN": 17642,
+                "LAMAS": 8304,
+                "RIOJA": 7634,
+                "MOYOBAMBA": 6417,
+                "TOCACHE": 4414,
+                "EL DORADO": 4287,
+                "MARISCAL CACERES": 3893,
+                "BELLAVISTA": 3549,
+                "PICOTA": 2370,
+                "HUALLAGA": 697
+            };
+
+            const distritosTotales = {
+                "TARAPOTO": 5583,
+                "MOYOBAMBA": 3920,
+                "LA BANDA DE SHILCAYO": 2807,
+                "CHAZUTA": 2765,
+                "MORALES": 2666,
+                "CAYNARACHI": 2232,
+                "SAN JOSE DE SISA": 1875,
+                "ELIAS SOPLIN VARGAS": 1851,
+                "RIOJA": 1775,
+                "NUEVA CAJAMARCA": 1580,
+                "POLVORA": 1418,
+                "SAN MARTIN": 1246,
+                "TOCACHE": 1234,
+                "PARDO MIGUEL": 1217,
+                "TABALOSOS": 1201,
+                "BELLAVISTA": 1174,
+                "ALONSO DE ALVARADO": 1133,
+                "JUANJUI": 1004,
+                "HUICUNGO": 952,
+                "JEPELACIO": 914,
+                "LAMAS": 863,
+                "CAMPANILLA": 853,
+                "BARRANQUITA": 840,
+                "SAUCE": 831,
+                "NUEVO PROGRESO": 817,
+                "ALTO BIAVO": 783,
+                "PICOTA": 745,
+                "SAN PABLO": 706,
+                "PAPAPLAYA": 704,
+                "SORITOR": 685,
+                "PACHIZA": 589,
+                "SANTA ROSA": 552,
+                "AWAJUN": 538,
+                "PAJARILLO": 495,
+                "UCHIZA": 493,
+                "BAJO BIAVO": 483,
+                "SHATOJA": 482,
+                "CALZADA": 458,
+                "EL PORVENIR": 419,
+                "ZAPATERO": 414,
+                "SHAPAJA": 394,
+                "CACATACHI": 391,
+                "CUÑUMBUQUI": 386,
+                "SHAMBOYACU": 384,
+                "RUMISAPA": 379,
+                "YANTALO": 343,
+                "JUAN GUERRA": 338,
+                "SAN RAFAEL": 335,
+                "TINGO DE PONASA": 319,
+                "SAPOSOA": 300,
+                "SAN ROQUE DE CUMBAZA": 296,
+                "YORONGOS": 291,
+                "SHANAO": 285,
+                "PINTO RECODO": 275,
+                "HUIMBAYOC": 272,
+                "POSIC": 252,
+                "SANTA LUCIA": 241,
+                "CHIPURANA": 235,
+                "SHUNTE": 211,
+                "CASPIZAPA": 198,
+                "PUCACACA": 196,
+                "SACANCHE": 188,
+                "BUENOS AIRES": 176,
+                "SAN HILARION": 162,
+                "SAN ANTONIO": 150,
+                "AGUA BLANCA": 132,
+                "YURACYACU": 130,
+                "SAN CRISTOBAL": 100,
+                "HABANA": 97,
+                "ALBERTO LEVEAU": 87,
+                "TRES UNIDOS": 74,
+                "PISCOYACU": 73,
+                "EL ESLABON": 69,
+                "HUALLAGA": 68,
+                "ALTO SAPOSOA": 67,
+                "PILLUANA": 16
+            };
+
+            const diagnosticoLabels = [
+                "Deficiencia de hierro (sin esp.)",
+                "Sec. a pérdida de sangre (crónica)",
+                "Otras por deficiencia de hierro",
+                "Tipo no especificado"
+            ];
+
+            const anemiaExtraProvincia = {
+                "EL DORADO": {
+                    "total": 4287,
+                    "F": 2024,
+                    "M": 2263,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 4285,
+                        "Sec. a pérdida de sangre (crónica)": 2
+                    },
+                    "grado": {
+                        "LEVE": 3380,
+                        "MODERADO": 874,
+                        "SEVERO": 33
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 1611,
+                            "MODERADO": 404,
+                            "SEVERO": 9
+                        },
+                        "M": {
+                            "LEVE": 1769,
+                            "MODERADO": 470,
+                            "SEVERO": 24
+                        }
+                    }
+                },
+                "SAN MARTIN": {
+                    "total": 17642,
+                    "F": 8342,
+                    "M": 9300,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 17561,
+                        "Sec. a pérdida de sangre (crónica)": 41,
+                        "Tipo no especificado": 22,
+                        "Otras por deficiencia de hierro": 18
+                    },
+                    "grado": {
+                        "LEVE": 13132,
+                        "MODERADO": 4427,
+                        "SEVERO": 83
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 6316,
+                            "MODERADO": 1991,
+                            "SEVERO": 35
+                        },
+                        "M": {
+                            "LEVE": 6816,
+                            "MODERADO": 2436,
+                            "SEVERO": 48
+                        }
+                    }
+                },
+                "BELLAVISTA": {
+                    "total": 3549,
+                    "F": 1716,
+                    "M": 1833,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 3540,
+                        "Tipo no especificado": 1,
+                        "Otras por deficiencia de hierro": 3,
+                        "Sec. a pérdida de sangre (crónica)": 5
+                    },
+                    "grado": {
+                        "LEVE": 3093,
+                        "MODERADO": 441,
+                        "SEVERO": 15
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 1506,
+                            "MODERADO": 202,
+                            "SEVERO": 8
+                        },
+                        "M": {
+                            "LEVE": 1587,
+                            "MODERADO": 239,
+                            "SEVERO": 7
+                        }
+                    }
+                },
+                "PICOTA": {
+                    "total": 2370,
+                    "F": 1091,
+                    "M": 1279,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 2350,
+                        "Tipo no especificado": 1,
+                        "Sec. a pérdida de sangre (crónica)": 15,
+                        "Otras por deficiencia de hierro": 4
+                    },
+                    "grado": {
+                        "LEVE": 1871,
+                        "MODERADO": 485,
+                        "SEVERO": 14
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 870,
+                            "MODERADO": 214,
+                            "SEVERO": 7
+                        },
+                        "M": {
+                            "LEVE": 1001,
+                            "MODERADO": 271,
+                            "SEVERO": 7
+                        }
+                    }
+                },
+                "HUALLAGA": {
+                    "total": 697,
+                    "F": 320,
+                    "M": 377,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 697
+                    },
+                    "grado": {
+                        "LEVE": 597,
+                        "MODERADO": 100,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 277,
+                            "MODERADO": 43,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 320,
+                            "MODERADO": 57,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "LAMAS": {
+                    "total": 8304,
+                    "F": 4045,
+                    "M": 4259,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 8299,
+                        "Otras por deficiencia de hierro": 2,
+                        "Tipo no especificado": 1,
+                        "Sec. a pérdida de sangre (crónica)": 2
+                    },
+                    "grado": {
+                        "LEVE": 6706,
+                        "MODERADO": 1572,
+                        "SEVERO": 26
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 3331,
+                            "MODERADO": 702,
+                            "SEVERO": 12
+                        },
+                        "M": {
+                            "LEVE": 3375,
+                            "MODERADO": 870,
+                            "SEVERO": 14
+                        }
+                    }
+                },
+                "MOYOBAMBA": {
+                    "total": 6417,
+                    "F": 2998,
+                    "M": 3419,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 6392,
+                        "Tipo no especificado": 2,
+                        "Otras por deficiencia de hierro": 18,
+                        "Sec. a pérdida de sangre (crónica)": 5
+                    },
+                    "grado": {
+                        "LEVE": 5052,
+                        "MODERADO": 1349,
+                        "SEVERO": 16
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 2386,
+                            "MODERADO": 608,
+                            "SEVERO": 4
+                        },
+                        "M": {
+                            "LEVE": 2666,
+                            "MODERADO": 741,
+                            "SEVERO": 12
+                        }
+                    }
+                },
+                "MARISCAL CACERES": {
+                    "total": 3893,
+                    "F": 1865,
+                    "M": 2028,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 3888,
+                        "Tipo no especificado": 1,
+                        "Sec. a pérdida de sangre (crónica)": 2,
+                        "Otras por deficiencia de hierro": 2
+                    },
+                    "grado": {
+                        "LEVE": 3260,
+                        "MODERADO": 626,
+                        "SEVERO": 7
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 1567,
+                            "MODERADO": 294,
+                            "SEVERO": 4
+                        },
+                        "M": {
+                            "LEVE": 1693,
+                            "MODERADO": 332,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "RIOJA": {
+                    "total": 7634,
+                    "F": 3609,
+                    "M": 4025,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 7610,
+                        "Sec. a pérdida de sangre (crónica)": 15,
+                        "Otras por deficiencia de hierro": 9
+                    },
+                    "grado": {
+                        "LEVE": 6127,
+                        "MODERADO": 1479,
+                        "SEVERO": 28
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 2937,
+                            "MODERADO": 659,
+                            "SEVERO": 13
+                        },
+                        "M": {
+                            "LEVE": 3190,
+                            "MODERADO": 820,
+                            "SEVERO": 15
+                        }
+                    }
+                },
+                "TOCACHE": {
+                    "total": 4414,
+                    "F": 2058,
+                    "M": 2356,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 4392,
+                        "Sec. a pérdida de sangre (crónica)": 16,
+                        "Otras por deficiencia de hierro": 6
+                    },
+                    "grado": {
+                        "LEVE": 3220,
+                        "MODERADO": 1170,
+                        "SEVERO": 24
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 1538,
+                            "MODERADO": 510,
+                            "SEVERO": 10
+                        },
+                        "M": {
+                            "LEVE": 1682,
+                            "MODERADO": 660,
+                            "SEVERO": 14
+                        }
+                    }
+                }
+            };
+
+            const anemiaExtraDistrito = {
+                "SAN JOSE DE SISA": {
+                    "total": 1875,
+                    "F": 892,
+                    "M": 983,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1875
+                    },
+                    "grado": {
+                        "LEVE": 1485,
+                        "MODERADO": 381,
+                        "SEVERO": 9
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 719,
+                            "MODERADO": 172,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 766,
+                            "MODERADO": 209,
+                            "SEVERO": 8
+                        }
+                    }
+                },
+                "SAUCE": {
+                    "total": 831,
+                    "F": 395,
+                    "M": 436,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 830,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 600,
+                        "MODERADO": 230,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 292,
+                            "MODERADO": 102,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 308,
+                            "MODERADO": 128,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "CHAZUTA": {
+                    "total": 2765,
+                    "F": 1384,
+                    "M": 1381,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 2763,
+                        "Sec. a pérdida de sangre (crónica)": 2
+                    },
+                    "grado": {
+                        "LEVE": 2110,
+                        "MODERADO": 641,
+                        "SEVERO": 14
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 1069,
+                            "MODERADO": 311,
+                            "SEVERO": 4
+                        },
+                        "M": {
+                            "LEVE": 1041,
+                            "MODERADO": 330,
+                            "SEVERO": 10
+                        }
+                    }
+                },
+                "ALTO BIAVO": {
+                    "total": 783,
+                    "F": 396,
+                    "M": 387,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 782,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 770,
+                        "MODERADO": 13,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 387,
+                            "MODERADO": 9,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 383,
+                            "MODERADO": 4,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "TARAPOTO": {
+                    "total": 5583,
+                    "F": 2605,
+                    "M": 2978,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 5535,
+                        "Sec. a pérdida de sangre (crónica)": 34,
+                        "Tipo no especificado": 3,
+                        "Otras por deficiencia de hierro": 11
+                    },
+                    "grado": {
+                        "LEVE": 4393,
+                        "MODERADO": 1170,
+                        "SEVERO": 20
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 2091,
+                            "MODERADO": 507,
+                            "SEVERO": 7
+                        },
+                        "M": {
+                            "LEVE": 2302,
+                            "MODERADO": 663,
+                            "SEVERO": 13
+                        }
+                    }
+                },
+                "MORALES": {
+                    "total": 2666,
+                    "F": 1259,
+                    "M": 1407,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 2660,
+                        "Otras por deficiencia de hierro": 5,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 1927,
+                        "MODERADO": 713,
+                        "SEVERO": 26
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 918,
+                            "MODERADO": 331,
+                            "SEVERO": 10
+                        },
+                        "M": {
+                            "LEVE": 1009,
+                            "MODERADO": 382,
+                            "SEVERO": 16
+                        }
+                    }
+                },
+                "LA BANDA DE SHILCAYO": {
+                    "total": 2807,
+                    "F": 1295,
+                    "M": 1512,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 2804,
+                        "Sec. a pérdida de sangre (crónica)": 3
+                    },
+                    "grado": {
+                        "LEVE": 1931,
+                        "MODERADO": 865,
+                        "SEVERO": 11
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 908,
+                            "MODERADO": 381,
+                            "SEVERO": 6
+                        },
+                        "M": {
+                            "LEVE": 1023,
+                            "MODERADO": 484,
+                            "SEVERO": 5
+                        }
+                    }
+                },
+                "JUAN GUERRA": {
+                    "total": 338,
+                    "F": 147,
+                    "M": 191,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 338
+                    },
+                    "grado": {
+                        "LEVE": 243,
+                        "MODERADO": 95,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 104,
+                            "MODERADO": 43,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 139,
+                            "MODERADO": 52,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "SHAPAJA": {
+                    "total": 394,
+                    "F": 160,
+                    "M": 234,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 394
+                    },
+                    "grado": {
+                        "LEVE": 295,
+                        "MODERADO": 99,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 123,
+                            "MODERADO": 37,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 172,
+                            "MODERADO": 62,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "PAPAPLAYA": {
+                    "total": 704,
+                    "F": 335,
+                    "M": 369,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 685,
+                        "Tipo no especificado": 18,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 465,
+                        "MODERADO": 236,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 232,
+                            "MODERADO": 100,
+                            "SEVERO": 3
+                        },
+                        "M": {
+                            "LEVE": 233,
+                            "MODERADO": 136,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "ALBERTO LEVEAU": {
+                    "total": 87,
+                    "F": 49,
+                    "M": 38,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 87
+                    },
+                    "grado": {
+                        "LEVE": 62,
+                        "MODERADO": 23,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 38,
+                            "MODERADO": 11,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 24,
+                            "MODERADO": 12,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "EL PORVENIR": {
+                    "total": 419,
+                    "F": 196,
+                    "M": 223,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 418,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 274,
+                        "MODERADO": 144,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 130,
+                            "MODERADO": 65,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 144,
+                            "MODERADO": 79,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "BAJO BIAVO": {
+                    "total": 483,
+                    "F": 222,
+                    "M": 261,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 483
+                    },
+                    "grado": {
+                        "LEVE": 377,
+                        "MODERADO": 105,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 177,
+                            "MODERADO": 44,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 200,
+                            "MODERADO": 61,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "AGUA BLANCA": {
+                    "total": 132,
+                    "F": 62,
+                    "M": 70,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 132
+                    },
+                    "grado": {
+                        "LEVE": 100,
+                        "MODERADO": 30,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 44,
+                            "MODERADO": 17,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 56,
+                            "MODERADO": 13,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "TINGO DE PONASA": {
+                    "total": 319,
+                    "F": 116,
+                    "M": 203,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 318,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 275,
+                        "MODERADO": 42,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 104,
+                            "MODERADO": 11,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 171,
+                            "MODERADO": 31,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "SHAMBOYACU": {
+                    "total": 384,
+                    "F": 177,
+                    "M": 207,
+                    "diag": {
+                        "Tipo no especificado": 1,
+                        "Deficiencia de hierro (sin esp.)": 382,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 324,
+                        "MODERADO": 60,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 153,
+                            "MODERADO": 24,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 171,
+                            "MODERADO": 36,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "SAN MARTIN": {
+                    "total": 1246,
+                    "F": 591,
+                    "M": 655,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1245,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 968,
+                        "MODERADO": 272,
+                        "SEVERO": 6
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 464,
+                            "MODERADO": 126,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 504,
+                            "MODERADO": 146,
+                            "SEVERO": 5
+                        }
+                    }
+                },
+                "SHATOJA": {
+                    "total": 482,
+                    "F": 235,
+                    "M": 247,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 481,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 381,
+                        "MODERADO": 89,
+                        "SEVERO": 12
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 189,
+                            "MODERADO": 41,
+                            "SEVERO": 5
+                        },
+                        "M": {
+                            "LEVE": 192,
+                            "MODERADO": 48,
+                            "SEVERO": 7
+                        }
+                    }
+                },
+                "SANTA ROSA": {
+                    "total": 552,
+                    "F": 244,
+                    "M": 308,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 552
+                    },
+                    "grado": {
+                        "LEVE": 446,
+                        "MODERADO": 102,
+                        "SEVERO": 4
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 195,
+                            "MODERADO": 48,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 251,
+                            "MODERADO": 54,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "SAN ANTONIO": {
+                    "total": 150,
+                    "F": 78,
+                    "M": 72,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 150
+                    },
+                    "grado": {
+                        "LEVE": 114,
+                        "MODERADO": 33,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 62,
+                            "MODERADO": 15,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 52,
+                            "MODERADO": 18,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "BELLAVISTA": {
+                    "total": 1174,
+                    "F": 561,
+                    "M": 613,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1167,
+                        "Otras por deficiencia de hierro": 2,
+                        "Sec. a pérdida de sangre (crónica)": 5
+                    },
+                    "grado": {
+                        "LEVE": 996,
+                        "MODERADO": 174,
+                        "SEVERO": 4
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 487,
+                            "MODERADO": 73,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 509,
+                            "MODERADO": 101,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "PICOTA": {
+                    "total": 745,
+                    "F": 346,
+                    "M": 399,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 737,
+                        "Sec. a pérdida de sangre (crónica)": 8
+                    },
+                    "grado": {
+                        "LEVE": 540,
+                        "MODERADO": 198,
+                        "SEVERO": 7
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 257,
+                            "MODERADO": 86,
+                            "SEVERO": 3
+                        },
+                        "M": {
+                            "LEVE": 283,
+                            "MODERADO": 112,
+                            "SEVERO": 4
+                        }
+                    }
+                },
+                "SAN PABLO": {
+                    "total": 706,
+                    "F": 351,
+                    "M": 355,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 706
+                    },
+                    "grado": {
+                        "LEVE": 593,
+                        "MODERADO": 106,
+                        "SEVERO": 7
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 293,
+                            "MODERADO": 53,
+                            "SEVERO": 5
+                        },
+                        "M": {
+                            "LEVE": 300,
+                            "MODERADO": 53,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "SAN CRISTOBAL": {
+                    "total": 100,
+                    "F": 51,
+                    "M": 49,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 100
+                    },
+                    "grado": {
+                        "LEVE": 64,
+                        "MODERADO": 36,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 36,
+                            "MODERADO": 15,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 28,
+                            "MODERADO": 21,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "CACATACHI": {
+                    "total": 391,
+                    "F": 185,
+                    "M": 206,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 391
+                    },
+                    "grado": {
+                        "LEVE": 334,
+                        "MODERADO": 57,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 162,
+                            "MODERADO": 23,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 172,
+                            "MODERADO": 34,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "SACANCHE": {
+                    "total": 188,
+                    "F": 78,
+                    "M": 110,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 188
+                    },
+                    "grado": {
+                        "LEVE": 160,
+                        "MODERADO": 28,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 63,
+                            "MODERADO": 15,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 97,
+                            "MODERADO": 13,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "PINTO RECODO": {
+                    "total": 275,
+                    "F": 138,
+                    "M": 137,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 275
+                    },
+                    "grado": {
+                        "LEVE": 225,
+                        "MODERADO": 48,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 125,
+                            "MODERADO": 12,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 100,
+                            "MODERADO": 36,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "TABALOSOS": {
+                    "total": 1201,
+                    "F": 578,
+                    "M": 623,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1198,
+                        "Otras por deficiencia de hierro": 1,
+                        "Sec. a pérdida de sangre (crónica)": 2
+                    },
+                    "grado": {
+                        "LEVE": 948,
+                        "MODERADO": 253,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 450,
+                            "MODERADO": 128,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 498,
+                            "MODERADO": 125,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "SHANAO": {
+                    "total": 285,
+                    "F": 150,
+                    "M": 135,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 285
+                    },
+                    "grado": {
+                        "LEVE": 260,
+                        "MODERADO": 25,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 138,
+                            "MODERADO": 12,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 122,
+                            "MODERADO": 13,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "MOYOBAMBA": {
+                    "total": 3920,
+                    "F": 1878,
+                    "M": 2042,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 3912,
+                        "Tipo no especificado": 2,
+                        "Otras por deficiencia de hierro": 3,
+                        "Sec. a pérdida de sangre (crónica)": 3
+                    },
+                    "grado": {
+                        "LEVE": 2970,
+                        "MODERADO": 941,
+                        "SEVERO": 9
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 1442,
+                            "MODERADO": 432,
+                            "SEVERO": 4
+                        },
+                        "M": {
+                            "LEVE": 1528,
+                            "MODERADO": 509,
+                            "SEVERO": 5
+                        }
+                    }
+                },
+                "EL ESLABON": {
+                    "total": 69,
+                    "F": 33,
+                    "M": 36,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 69
+                    },
+                    "grado": {
+                        "LEVE": 54,
+                        "MODERADO": 15,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 26,
+                            "MODERADO": 7,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 28,
+                            "MODERADO": 8,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "PACHIZA": {
+                    "total": 589,
+                    "F": 288,
+                    "M": 301,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 588,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 393,
+                        "MODERADO": 193,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 199,
+                            "MODERADO": 88,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 194,
+                            "MODERADO": 105,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "CAYNARACHI": {
+                    "total": 2232,
+                    "F": 1076,
+                    "M": 1156,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 2232
+                    },
+                    "grado": {
+                        "LEVE": 1818,
+                        "MODERADO": 407,
+                        "SEVERO": 7
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 896,
+                            "MODERADO": 176,
+                            "SEVERO": 4
+                        },
+                        "M": {
+                            "LEVE": 922,
+                            "MODERADO": 231,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "PAJARILLO": {
+                    "total": 495,
+                    "F": 259,
+                    "M": 236,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 494,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 448,
+                        "MODERADO": 45,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 233,
+                            "MODERADO": 25,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 215,
+                            "MODERADO": 20,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "RIOJA": {
+                    "total": 1775,
+                    "F": 857,
+                    "M": 918,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1767,
+                        "Sec. a pérdida de sangre (crónica)": 4,
+                        "Otras por deficiencia de hierro": 4
+                    },
+                    "grado": {
+                        "LEVE": 1465,
+                        "MODERADO": 296,
+                        "SEVERO": 14
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 712,
+                            "MODERADO": 137,
+                            "SEVERO": 8
+                        },
+                        "M": {
+                            "LEVE": 753,
+                            "MODERADO": 159,
+                            "SEVERO": 6
+                        }
+                    }
+                },
+                "YURACYACU": {
+                    "total": 130,
+                    "F": 64,
+                    "M": 66,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 130
+                    },
+                    "grado": {
+                        "LEVE": 118,
+                        "MODERADO": 12,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 57,
+                            "MODERADO": 7,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 61,
+                            "MODERADO": 5,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "BUENOS AIRES": {
+                    "total": 176,
+                    "F": 89,
+                    "M": 87,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 171,
+                        "Otras por deficiencia de hierro": 2,
+                        "Sec. a pérdida de sangre (crónica)": 3
+                    },
+                    "grado": {
+                        "LEVE": 129,
+                        "MODERADO": 44,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 64,
+                            "MODERADO": 23,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 65,
+                            "MODERADO": 21,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "SAN RAFAEL": {
+                    "total": 335,
+                    "F": 156,
+                    "M": 179,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 334,
+                        "Tipo no especificado": 1
+                    },
+                    "grado": {
+                        "LEVE": 290,
+                        "MODERADO": 42,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 133,
+                            "MODERADO": 22,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 157,
+                            "MODERADO": 20,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "CALZADA": {
+                    "total": 458,
+                    "F": 202,
+                    "M": 256,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 452,
+                        "Otras por deficiencia de hierro": 6
+                    },
+                    "grado": {
+                        "LEVE": 393,
+                        "MODERADO": 64,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 177,
+                            "MODERADO": 25,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 216,
+                            "MODERADO": 39,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "CAMPANILLA": {
+                    "total": 853,
+                    "F": 390,
+                    "M": 463,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 853
+                    },
+                    "grado": {
+                        "LEVE": 741,
+                        "MODERADO": 112,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 343,
+                            "MODERADO": 47,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 398,
+                            "MODERADO": 65,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "HUICUNGO": {
+                    "total": 952,
+                    "F": 461,
+                    "M": 491,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 950,
+                        "Tipo no especificado": 1,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 774,
+                        "MODERADO": 177,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 368,
+                            "MODERADO": 92,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 406,
+                            "MODERADO": 85,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "JUANJUI": {
+                    "total": 1004,
+                    "F": 467,
+                    "M": 537,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1003,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 904,
+                        "MODERADO": 99,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 424,
+                            "MODERADO": 42,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 480,
+                            "MODERADO": 57,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "JEPELACIO": {
+                    "total": 914,
+                    "F": 412,
+                    "M": 502,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 908,
+                        "Otras por deficiencia de hierro": 6
+                    },
+                    "grado": {
+                        "LEVE": 721,
+                        "MODERADO": 191,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 331,
+                            "MODERADO": 81,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 390,
+                            "MODERADO": 110,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "TOCACHE": {
+                    "total": 1234,
+                    "F": 571,
+                    "M": 663,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1229,
+                        "Sec. a pérdida de sangre (crónica)": 5
+                    },
+                    "grado": {
+                        "LEVE": 927,
+                        "MODERADO": 295,
+                        "SEVERO": 12
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 443,
+                            "MODERADO": 122,
+                            "SEVERO": 6
+                        },
+                        "M": {
+                            "LEVE": 484,
+                            "MODERADO": 173,
+                            "SEVERO": 6
+                        }
+                    }
+                },
+                "NUEVA CAJAMARCA": {
+                    "total": 1580,
+                    "F": 725,
+                    "M": 855,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1571,
+                        "Sec. a pérdida de sangre (crónica)": 7,
+                        "Otras por deficiencia de hierro": 2
+                    },
+                    "grado": {
+                        "LEVE": 1219,
+                        "MODERADO": 358,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 587,
+                            "MODERADO": 138,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 632,
+                            "MODERADO": 220,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "NUEVO PROGRESO": {
+                    "total": 817,
+                    "F": 367,
+                    "M": 450,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 808,
+                        "Sec. a pérdida de sangre (crónica)": 9
+                    },
+                    "grado": {
+                        "LEVE": 586,
+                        "MODERADO": 230,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 279,
+                            "MODERADO": 88,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 307,
+                            "MODERADO": 142,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "HUALLAGA": {
+                    "total": 68,
+                    "F": 30,
+                    "M": 38,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 68
+                    },
+                    "grado": {
+                        "LEVE": 67,
+                        "MODERADO": 1,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 29,
+                            "MODERADO": 1,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 38,
+                            "MODERADO": 0,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "ELIAS SOPLIN VARGAS": {
+                    "total": 1851,
+                    "F": 906,
+                    "M": 945,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1845,
+                        "Sec. a pérdida de sangre (crónica)": 4,
+                        "Otras por deficiencia de hierro": 2
+                    },
+                    "grado": {
+                        "LEVE": 1400,
+                        "MODERADO": 448,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 686,
+                            "MODERADO": 218,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 714,
+                            "MODERADO": 230,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "PUCACACA": {
+                    "total": 196,
+                    "F": 94,
+                    "M": 102,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 193,
+                        "Sec. a pérdida de sangre (crónica)": 2,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 159,
+                        "MODERADO": 37,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 75,
+                            "MODERADO": 19,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 84,
+                            "MODERADO": 18,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "TRES UNIDOS": {
+                    "total": 74,
+                    "F": 32,
+                    "M": 42,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 74
+                    },
+                    "grado": {
+                        "LEVE": 62,
+                        "MODERADO": 12,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 30,
+                            "MODERADO": 2,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 32,
+                            "MODERADO": 10,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "YANTALO": {
+                    "total": 343,
+                    "F": 155,
+                    "M": 188,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 343
+                    },
+                    "grado": {
+                        "LEVE": 291,
+                        "MODERADO": 52,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 134,
+                            "MODERADO": 21,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 157,
+                            "MODERADO": 31,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "POLVORA": {
+                    "total": 1418,
+                    "F": 670,
+                    "M": 748,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1415,
+                        "Otras por deficiencia de hierro": 3
+                    },
+                    "grado": {
+                        "LEVE": 1063,
+                        "MODERADO": 352,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 511,
+                            "MODERADO": 157,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 552,
+                            "MODERADO": 195,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "AWAJUN": {
+                    "total": 538,
+                    "F": 264,
+                    "M": 274,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 538
+                    },
+                    "grado": {
+                        "LEVE": 448,
+                        "MODERADO": 89,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 219,
+                            "MODERADO": 45,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 229,
+                            "MODERADO": 44,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "UCHIZA": {
+                    "total": 493,
+                    "F": 259,
+                    "M": 234,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 488,
+                        "Sec. a pérdida de sangre (crónica)": 2,
+                        "Otras por deficiencia de hierro": 3
+                    },
+                    "grado": {
+                        "LEVE": 309,
+                        "MODERADO": 180,
+                        "SEVERO": 4
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 167,
+                            "MODERADO": 90,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 142,
+                            "MODERADO": 90,
+                            "SEVERO": 2
+                        }
+                    }
+                },
+                "SAPOSOA": {
+                    "total": 300,
+                    "F": 130,
+                    "M": 170,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 300
+                    },
+                    "grado": {
+                        "LEVE": 266,
+                        "MODERADO": 34,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 120,
+                            "MODERADO": 10,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 146,
+                            "MODERADO": 24,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "POSIC": {
+                    "total": 252,
+                    "F": 106,
+                    "M": 146,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 252
+                    },
+                    "grado": {
+                        "LEVE": 191,
+                        "MODERADO": 59,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 78,
+                            "MODERADO": 26,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 113,
+                            "MODERADO": 33,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "PISCOYACU": {
+                    "total": 73,
+                    "F": 42,
+                    "M": 31,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 73
+                    },
+                    "grado": {
+                        "LEVE": 69,
+                        "MODERADO": 4,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 41,
+                            "MODERADO": 1,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 28,
+                            "MODERADO": 3,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "ALTO SAPOSOA": {
+                    "total": 67,
+                    "F": 37,
+                    "M": 30,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 67
+                    },
+                    "grado": {
+                        "LEVE": 48,
+                        "MODERADO": 19,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 27,
+                            "MODERADO": 10,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 21,
+                            "MODERADO": 9,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "HUIMBAYOC": {
+                    "total": 272,
+                    "F": 143,
+                    "M": 129,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 271,
+                        "Tipo no especificado": 1
+                    },
+                    "grado": {
+                        "LEVE": 191,
+                        "MODERADO": 81,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 97,
+                            "MODERADO": 46,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 94,
+                            "MODERADO": 35,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "CHIPURANA": {
+                    "total": 235,
+                    "F": 111,
+                    "M": 124,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 235
+                    },
+                    "grado": {
+                        "LEVE": 193,
+                        "MODERADO": 40,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 90,
+                            "MODERADO": 19,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 103,
+                            "MODERADO": 21,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "ALONSO DE ALVARADO": {
+                    "total": 1133,
+                    "F": 551,
+                    "M": 582,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1133
+                    },
+                    "grado": {
+                        "LEVE": 878,
+                        "MODERADO": 250,
+                        "SEVERO": 5
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 447,
+                            "MODERADO": 103,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 431,
+                            "MODERADO": 147,
+                            "SEVERO": 4
+                        }
+                    }
+                },
+                "SAN ROQUE DE CUMBAZA": {
+                    "total": 296,
+                    "F": 144,
+                    "M": 152,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 296
+                    },
+                    "grado": {
+                        "LEVE": 243,
+                        "MODERADO": 52,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 120,
+                            "MODERADO": 24,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 123,
+                            "MODERADO": 28,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "BARRANQUITA": {
+                    "total": 840,
+                    "F": 407,
+                    "M": 433,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 839,
+                        "Tipo no especificado": 1
+                    },
+                    "grado": {
+                        "LEVE": 707,
+                        "MODERADO": 129,
+                        "SEVERO": 4
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 351,
+                            "MODERADO": 53,
+                            "SEVERO": 3
+                        },
+                        "M": {
+                            "LEVE": 356,
+                            "MODERADO": 76,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "LAMAS": {
+                    "total": 863,
+                    "F": 423,
+                    "M": 440,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 862,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 707,
+                        "MODERADO": 155,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 350,
+                            "MODERADO": 72,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 357,
+                            "MODERADO": 83,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "PARDO MIGUEL": {
+                    "total": 1217,
+                    "F": 558,
+                    "M": 659,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 1216,
+                        "Otras por deficiencia de hierro": 1
+                    },
+                    "grado": {
+                        "LEVE": 1020,
+                        "MODERADO": 193,
+                        "SEVERO": 4
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 480,
+                            "MODERADO": 77,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 540,
+                            "MODERADO": 116,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "RUMISAPA": {
+                    "total": 379,
+                    "F": 186,
+                    "M": 193,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 379
+                    },
+                    "grado": {
+                        "LEVE": 356,
+                        "MODERADO": 23,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 179,
+                            "MODERADO": 7,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 177,
+                            "MODERADO": 16,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "ZAPATERO": {
+                    "total": 414,
+                    "F": 219,
+                    "M": 195,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 414
+                    },
+                    "grado": {
+                        "LEVE": 291,
+                        "MODERADO": 118,
+                        "SEVERO": 5
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 150,
+                            "MODERADO": 67,
+                            "SEVERO": 2
+                        },
+                        "M": {
+                            "LEVE": 141,
+                            "MODERADO": 51,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "CUÑUMBUQUI": {
+                    "total": 386,
+                    "F": 173,
+                    "M": 213,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 386
+                    },
+                    "grado": {
+                        "LEVE": 273,
+                        "MODERADO": 112,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 125,
+                            "MODERADO": 48,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 148,
+                            "MODERADO": 64,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "YORONGOS": {
+                    "total": 291,
+                    "F": 129,
+                    "M": 162,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 291
+                    },
+                    "grado": {
+                        "LEVE": 266,
+                        "MODERADO": 24,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 118,
+                            "MODERADO": 11,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 148,
+                            "MODERADO": 13,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "PILLUANA": {
+                    "total": 16,
+                    "F": 6,
+                    "M": 10,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 16
+                    },
+                    "grado": {
+                        "LEVE": 9,
+                        "MODERADO": 7,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 4,
+                            "MODERADO": 2,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 5,
+                            "MODERADO": 5,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "SORITOR": {
+                    "total": 685,
+                    "F": 300,
+                    "M": 385,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 680,
+                        "Otras por deficiencia de hierro": 3,
+                        "Sec. a pérdida de sangre (crónica)": 2
+                    },
+                    "grado": {
+                        "LEVE": 602,
+                        "MODERADO": 80,
+                        "SEVERO": 3
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 265,
+                            "MODERADO": 35,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 337,
+                            "MODERADO": 45,
+                            "SEVERO": 3
+                        }
+                    }
+                },
+                "HABANA": {
+                    "total": 97,
+                    "F": 51,
+                    "M": 46,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 97
+                    },
+                    "grado": {
+                        "LEVE": 75,
+                        "MODERADO": 21,
+                        "SEVERO": 1
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 37,
+                            "MODERADO": 14,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 38,
+                            "MODERADO": 7,
+                            "SEVERO": 1
+                        }
+                    }
+                },
+                "SANTA LUCIA": {
+                    "total": 241,
+                    "F": 99,
+                    "M": 142,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 241
+                    },
+                    "grado": {
+                        "LEVE": 191,
+                        "MODERADO": 50,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 77,
+                            "MODERADO": 22,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 114,
+                            "MODERADO": 28,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "CASPIZAPA": {
+                    "total": 198,
+                    "F": 94,
+                    "M": 104,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 198
+                    },
+                    "grado": {
+                        "LEVE": 169,
+                        "MODERADO": 29,
+                        "SEVERO": 0
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 76,
+                            "MODERADO": 18,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 93,
+                            "MODERADO": 11,
+                            "SEVERO": 0
+                        }
+                    }
+                },
+                "SHUNTE": {
+                    "total": 211,
+                    "F": 92,
+                    "M": 119,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 211
+                    },
+                    "grado": {
+                        "LEVE": 144,
+                        "MODERADO": 63,
+                        "SEVERO": 4
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 61,
+                            "MODERADO": 31,
+                            "SEVERO": 0
+                        },
+                        "M": {
+                            "LEVE": 83,
+                            "MODERADO": 32,
+                            "SEVERO": 4
+                        }
+                    }
+                },
+                "SAN HILARION": {
+                    "total": 162,
+                    "F": 86,
+                    "M": 76,
+                    "diag": {
+                        "Deficiencia de hierro (sin esp.)": 161,
+                        "Sec. a pérdida de sangre (crónica)": 1
+                    },
+                    "grado": {
+                        "LEVE": 140,
+                        "MODERADO": 20,
+                        "SEVERO": 2
+                    },
+                    "grado_genero": {
+                        "F": {
+                            "LEVE": 71,
+                            "MODERADO": 14,
+                            "SEVERO": 1
+                        },
+                        "M": {
+                            "LEVE": 69,
+                            "MODERADO": 6,
+                            "SEVERO": 1
+                        }
+                    }
+                }
+            };
+
+            let statsChartInstance = null; 
+
+            radioButtons.forEach(radio => {
+                radio.addEventListener('change', actualizarTabla);
+            });
+
+            function actualizarTabla() {
+                const selectedView = document.querySelector('input[name="viewType"]:checked').value;
+                statsTableBody.innerHTML = '';
+
+                let datosAMostrar = {};
+                if (selectedView === 'provincia') {
+                    tableHeaderLocation.textContent = "Provincia";
+                    datosAMostrar = provinciasTotales;
+                } else {
+                    tableHeaderLocation.textContent = "Distrito";
+                    datosAMostrar = distritosTotales;
+                }
+
+                const datosOrdenados = Object.entries(datosAMostrar)
+                    .sort((a, b) => b[1] - a[1]);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBody.innerHTML = `<tr><td colspan="3" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                // Total general del conjunto mostrado (provincias o distritos), usado como base del porcentaje
+                const totalGeneral = datosOrdenados.reduce((sum, [, total]) => sum + total, 0);
+
+                datosOrdenados.forEach(([loc, total]) => {
+                    const porcentaje = totalGeneral > 0 ? (total / totalGeneral) * 100 : 0;
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${total.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge">${porcentaje.toFixed(1)}%</span></td>
+                    `;
+                    statsTableBody.appendChild(row);
+                });
+
+                actualizarGrafico(datosOrdenados, totalGeneral);
+                actualizarTablaGenero(selectedView);
+                actualizarTablaDiag(selectedView);
+                actualizarTablaGrado(selectedView);
+            }
+
+            function actualizarGrafico(datosOrdenados, totalGeneral) {
+                const labels = datosOrdenados.map(item => item[0]);
+                const values = datosOrdenados.map(item => item[1]);
+
+                const ctx = document.getElementById('statsChart').getContext('2d');
+
+                if (statsChartInstance) {
+                    statsChartInstance.destroy();
+                }
+
+                statsChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: values,
+                            backgroundColor: '#1b4f93',
+                            hoverBackgroundColor: '#2b6cb0',
+                            borderRadius: 10,
+                            borderSkipped: false,
+                            barPercentage: 0.6,
+                            categoryPercentage: 0.8
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const pct = totalGeneral > 0 ? (context.raw / totalGeneral) * 100 : 0;
+                                        return ` Total: ${context.raw.toLocaleString()} (${pct.toFixed(1)}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.1)',
+                                    borderDash: [4, 4],
+                                    drawTicks: false
+                                },
+                                ticks: {
+                                    color: '#9ca3af',
+                                    font: { family: 'Segoe UI', size: 11 },
+                                    callback: function(value) { return value.toLocaleString(); }
+                                },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: {
+                                    color: '#e5e7eb',
+                                    font: { family: 'Segoe UI', size: 11, weight: 'bold' }
+                                },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+
+            // ================================================================
+            // SECCIÓN: DISTRIBUCIÓN POR GÉNERO (Casos de Anemia)
+            // ================================================================
+            const statsTableBodyGenero = document.getElementById('statsTableBodyGenero');
+            const tableHeaderLocationGenero = document.getElementById('tableHeaderLocationGenero');
+            let statsChartGeneroInstance = null;
+
+            function actualizarTablaGenero(selectedView) {
+                statsTableBodyGenero.innerHTML = '';
+                const datosExtra = selectedView === 'provincia' ? anemiaExtraProvincia : anemiaExtraDistrito;
+                tableHeaderLocationGenero.textContent = selectedView === 'provincia' ? "Provincia" : "Distrito";
+
+                const datosOrdenados = Object.entries(datosExtra)
+                    .sort((a, b) => b[1].total - a[1].total);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBodyGenero.innerHTML = `<tr><td colspan="6" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                datosOrdenados.forEach(([loc, info]) => {
+                    const pctF = info.total > 0 ? (info.F / info.total) * 100 : 0;
+                    const pctM = info.total > 0 ? (info.M / info.total) * 100 : 0;
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        <td class="text-right" style="color: #e91e63; font-weight: bold;">${info.F.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge" style="background-color:#fde3ec; color:#c2185b;">${pctF.toFixed(1)}%</span></td>
+                        <td class="text-right" style="color: #2196f3; font-weight: bold;">${info.M.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge" style="background-color:#e3f2fd; color:#1565c0;">${pctM.toFixed(1)}%</span></td>
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${info.total.toLocaleString()}</td>
+                    `;
+                    statsTableBodyGenero.appendChild(row);
+                });
+
+                actualizarGraficoGenero(datosOrdenados);
+            }
+
+            function actualizarGraficoGenero(datosOrdenados) {
+                const labels = datosOrdenados.map(item => item[0]);
+                const ctx = document.getElementById('statsChartGenero').getContext('2d');
+
+                if (statsChartGeneroInstance) {
+                    statsChartGeneroInstance.destroy();
+                }
+
+                statsChartGeneroInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Femenino',
+                                data: datosOrdenados.map(item => item[1].F),
+                                backgroundColor: '#e91e63',
+                                hoverBackgroundColor: '#ff4081',
+                                borderRadius: 6,
+                                barPercentage: 0.6,
+                                categoryPercentage: 0.8
+                            },
+                            {
+                                label: 'Masculino',
+                                data: datosOrdenados.map(item => item[1].M),
+                                backgroundColor: '#2196f3',
+                                hoverBackgroundColor: '#00b0ff',
+                                borderRadius: 6,
+                                barPercentage: 0.6,
+                                categoryPercentage: 0.8
+                            }
+                        ]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11 } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const loc = context.label;
+                                        const info = datosOrdenados.find(d => d[0] === loc)[1];
+                                        const pct = info.total > 0 ? (context.raw / info.total) * 100 : 0;
+                                        return ` ${context.dataset.label}: ${context.raw.toLocaleString()} (${pct.toFixed(1)}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: 'rgba(255, 255, 255, 0.1)', borderDash: [4, 4], drawTicks: false },
+                                ticks: { color: '#9ca3af', font: { family: 'Segoe UI', size: 11 } },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11, weight: 'bold' } },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+
+            // ================================================================
+            // SECCIÓN: DIAGNÓSTICO POR UBICACIÓN (Casos de Anemia)
+            // ================================================================
+            const statsTableBodyDiag = document.getElementById('statsTableBodyDiag');
+            const tableHeaderLocationDiag = document.getElementById('tableHeaderLocationDiag');
+
+            function actualizarTablaDiag(selectedView) {
+                statsTableBodyDiag.innerHTML = '';
+                const datosExtra = selectedView === 'provincia' ? anemiaExtraProvincia : anemiaExtraDistrito;
+                tableHeaderLocationDiag.textContent = selectedView === 'provincia' ? "Provincia" : "Distrito";
+
+                const datosOrdenados = Object.entries(datosExtra)
+                    .sort((a, b) => b[1].total - a[1].total);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBodyDiag.innerHTML = `<tr><td colspan="6" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                datosOrdenados.forEach(([loc, info]) => {
+                    const row = document.createElement('tr');
+                    const cells = diagnosticoLabels.map(label => {
+                        const count = info.diag[label] || 0;
+                        return `<td class="text-right">${count.toLocaleString()}</td>`;
+                    }).join('');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        ${cells}
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${info.total.toLocaleString()}</td>
+                    `;
+                    statsTableBodyDiag.appendChild(row);
+                });
+            }
+
+
+            // ================================================================
+            // SECCIÓN: GRADO DE SEVERIDAD POR GÉNERO Y UBICACIÓN (Casos de Anemia)
+            // ================================================================
+            const statsTableBodyGrado = document.getElementById('statsTableBodyGrado');
+            const tableHeaderLocationGrado = document.getElementById('tableHeaderLocationGrado');
+            let statsChartGradoInstance = null;
+
+            function actualizarTablaGrado(selectedView) {
+                statsTableBodyGrado.innerHTML = '';
+                const datosExtra = selectedView === 'provincia' ? anemiaExtraProvincia : anemiaExtraDistrito;
+                tableHeaderLocationGrado.textContent = selectedView === 'provincia' ? "Provincia" : "Distrito";
+
+                const datosOrdenados = Object.entries(datosExtra)
+                    .sort((a, b) => b[1].total - a[1].total);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBodyGrado.innerHTML = `<tr><td colspan="8" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                datosOrdenados.forEach(([loc, info]) => {
+                    const gg = info.grado_genero;
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        <td class="text-right" style="color:#e91e63;">${gg.F.LEVE.toLocaleString()}</td>
+                        <td class="text-right" style="color:#2196f3;">${gg.M.LEVE.toLocaleString()}</td>
+                        <td class="text-right" style="color:#e91e63;">${gg.F.MODERADO.toLocaleString()}</td>
+                        <td class="text-right" style="color:#2196f3;">${gg.M.MODERADO.toLocaleString()}</td>
+                        <td class="text-right" style="color:#e91e63;">${gg.F.SEVERO.toLocaleString()}</td>
+                        <td class="text-right" style="color:#2196f3;">${gg.M.SEVERO.toLocaleString()}</td>
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${info.total.toLocaleString()}</td>
+                    `;
+                    statsTableBodyGrado.appendChild(row);
+                });
+
+                actualizarGraficoGrado(datosOrdenados);
+            }
+
+            function actualizarGraficoGrado(datosOrdenados) {
+                const labels = datosOrdenados.map(item => item[0]);
+                const ctx = document.getElementById('statsChartGrado').getContext('2d');
+
+                if (statsChartGradoInstance) {
+                    statsChartGradoInstance.destroy();
+                }
+
+                statsChartGradoInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: 'Leve',
+                                data: datosOrdenados.map(item => item[1].grado.LEVE),
+                                backgroundColor: '#4caf50',
+                                hoverBackgroundColor: '#81c784',
+                                borderRadius: 6,
+                                barPercentage: 0.6,
+                                categoryPercentage: 0.8
+                            },
+                            {
+                                label: 'Moderado',
+                                data: datosOrdenados.map(item => item[1].grado.MODERADO),
+                                backgroundColor: '#ff9800',
+                                hoverBackgroundColor: '#ffb74d',
+                                borderRadius: 6,
+                                barPercentage: 0.6,
+                                categoryPercentage: 0.8
+                            },
+                            {
+                                label: 'Severo',
+                                data: datosOrdenados.map(item => item[1].grado.SEVERO),
+                                backgroundColor: '#d32f2f',
+                                hoverBackgroundColor: '#ef5350',
+                                borderRadius: 6,
+                                barPercentage: 0.6,
+                                categoryPercentage: 0.8
+                            }
+                        ]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11 } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const loc = context.label;
+                                        const info = datosOrdenados.find(d => d[0] === loc)[1];
+                                        const pct = info.total > 0 ? (context.raw / info.total) * 100 : 0;
+                                        return ` ${context.dataset.label}: ${context.raw.toLocaleString()} (${pct.toFixed(1)}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: 'rgba(255, 255, 255, 0.1)', borderDash: [4, 4], drawTicks: false },
+                                ticks: { color: '#9ca3af', font: { family: 'Segoe UI', size: 11 } },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11, weight: 'bold' } },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+
+            // ================================================================
+            // PROCESAMIENTO EXCLUSIVO: EQUIPAMIENTO DE SALUD
+            // ================================================================
+            const statsTableBodyEquip = document.getElementById('statsTableBodyEquip');
+            const tableHeaderLocationEquip = document.getElementById('tableHeaderLocationEquip');
+            const radioButtonsEquip = document.querySelectorAll('input[name="viewTypeEquip"]');
+
+            const provinciasEquip = {
+                "SAN MARTIN": 18669,
+                "MOYOBAMBA": 14730,
+                "TOCACHE": 9721,
+                "BELLAVISTA": 9085,
+                "LAMAS": 7390,
+                "RIOJA": 7221,
+                "MARISCAL CACERES": 6641,
+                "HUALLAGA": 6125,
+                "PICOTA": 6097,
+                "EL DORADO": 4147
+            };
+
+            const distritosEquip = {
+                "TARAPOTO": 11783,
+                "MOYOBAMBA": 9448,
+                "TOCACHE": 6135,
+                "BELLAVISTA": 4674,
+                "SAPOSOA": 4218,
+                "PICOTA": 3097,
+                "JUANJUI": 2995,
+                "SAN JOSE DE SISA": 2713,
+                "JEPELACIO": 2365,
+                "NUEVA CAJAMARCA": 1908,
+                "LA BANDA DE SHILCAYO": 1834,
+                "LAMAS": 1720,
+                "RIOJA": 1639,
+                "SORITOR": 1548,
+                "UCHIZA": 1536,
+                "BAJO BIAVO": 1333,
+                "SAN PABLO": 1195,
+                "ALONSO DE ALVARADO": 1189,
+                "HUICUNGO": 1097,
+                "CAMPANILLA": 1080,
+                "PARDO MIGUEL": 1034,
+                "CHAZUTA": 1012,
+                "POLVORA": 1004,
+                "MORALES": 974,
+                "ALTO BIAVO": 949,
+                "NUEVO PROGRESO": 940,
+                "CAYNARACHI": 909,
+                "AWAJUN": 841,
+                "PAJARILLO": 759,
+                "PACHIZA": 710,
+                "PINTO RECODO": 668,
+                "SAN RAFAEL": 667,
+                "PAPAPLAYA": 659,
+                "SAN MARTIN": 622,
+                "ELIAS SOPLIN VARGAS": 618,
+                "TABALOSOS": 614,
+                "CALZADA": 605,
+                "YANTALO": 593,
+                "HUIMBAYOC": 593,
+                "SACANCHE": 589,
+                "BARRANQUITA": 560,
+                "TINGO DE PONASA": 553,
+                "CUÑUMBUQUI": 531,
+                "ZAPATERO": 516,
+                "SHAMBOYACU": 498,
+                "SAN HILARION": 490,
+                "ALTO SAPOSOA": 485,
+                "YURACYACU": 484,
+                "SANTA ROSA": 437,
+                "SAN FERNANDO": 435,
+                "EL ESLABON": 416,
+                "BUENOS AIRES": 415,
+                "SAUCE": 400,
+                "PUCACACA": 377,
+                "SAN ROQUE DE CUMBAZA": 369,
+                "TRES UNIDOS": 315,
+                "JUAN GUERRA": 309,
+                "PISCOYACU": 304,
+                "HUALLAGA": 267,
+                "CHIPURANA": 266,
+                "CACATACHI": 260,
+                "AGUA BLANCA": 256,
+                "RUMISAPA": 227,
+                "SAN ANTONIO": 217,
+                "YORONGOS": 208,
+                "HABANA": 171,
+                "CASPIZAPA": 158,
+                "EL PORVENIR": 144,
+                "PILLUANA": 128,
+                "SHAPAJA": 125,
+                "SHATOJA": 119,
+                "TINGO DE SAPOSOA": 113,
+                "SHUNTE": 106,
+                "ALBERTO LEVEAU": 93,
+                "SHANAO": 87,
+                "SAN CRISTOBAL": 66,
+                "POSIC": 54
+            };
+
+            const equipEstadoProvincia = {
+                "BELLAVISTA": {
+                    "total": 9085,
+                    "BUENO": 6314,
+                    "REGULAR": 1167,
+                    "MALO": 887,
+                    "MUY MALO": 5,
+                    "NUEVO": 708,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "EL DORADO": {
+                    "total": 4147,
+                    "BUENO": 1760,
+                    "REGULAR": 1362,
+                    "MALO": 527,
+                    "MUY MALO": 10,
+                    "NUEVO": 402,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 85
+                },
+                "HUALLAGA": {
+                    "total": 6125,
+                    "BUENO": 4216,
+                    "REGULAR": 944,
+                    "MALO": 658,
+                    "MUY MALO": 2,
+                    "NUEVO": 305,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "LAMAS": {
+                    "total": 7390,
+                    "BUENO": 3061,
+                    "REGULAR": 2352,
+                    "MALO": 949,
+                    "MUY MALO": 13,
+                    "NUEVO": 902,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 112
+                },
+                "MARISCAL CACERES": {
+                    "total": 6641,
+                    "BUENO": 4586,
+                    "REGULAR": 1082,
+                    "MALO": 776,
+                    "MUY MALO": 0,
+                    "NUEVO": 197,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "MOYOBAMBA": {
+                    "total": 14730,
+                    "BUENO": 11007,
+                    "REGULAR": 2190,
+                    "MALO": 1261,
+                    "MUY MALO": 11,
+                    "NUEVO": 226,
+                    "CHATARRA": 3,
+                    "RESIDUO DE APARATO ELECTRONICO": 32
+                },
+                "PICOTA": {
+                    "total": 6097,
+                    "BUENO": 2297,
+                    "REGULAR": 2038,
+                    "MALO": 1035,
+                    "MUY MALO": 15,
+                    "NUEVO": 598,
+                    "CHATARRA": 2,
+                    "RESIDUO DE APARATO ELECTRONICO": 112
+                },
+                "RIOJA": {
+                    "total": 7221,
+                    "BUENO": 5123,
+                    "REGULAR": 1224,
+                    "MALO": 753,
+                    "MUY MALO": 4,
+                    "NUEVO": 99,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 17
+                },
+                "SAN MARTIN": {
+                    "total": 18669,
+                    "BUENO": 13365,
+                    "REGULAR": 2803,
+                    "MALO": 1425,
+                    "MUY MALO": 23,
+                    "NUEVO": 923,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 129
+                },
+                "TOCACHE": {
+                    "total": 9721,
+                    "BUENO": 7912,
+                    "REGULAR": 488,
+                    "MALO": 148,
+                    "MUY MALO": 502,
+                    "NUEVO": 671,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                }
+            };
+
+            const equipEstadoDistrito = {
+                "SAN PABLO": {
+                    "total": 1195,
+                    "BUENO": 726,
+                    "REGULAR": 164,
+                    "MALO": 118,
+                    "MUY MALO": 0,
+                    "NUEVO": 187,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "HUALLAGA": {
+                    "total": 267,
+                    "BUENO": 195,
+                    "REGULAR": 34,
+                    "MALO": 31,
+                    "MUY MALO": 0,
+                    "NUEVO": 7,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "BELLAVISTA": {
+                    "total": 4674,
+                    "BUENO": 3496,
+                    "REGULAR": 553,
+                    "MALO": 424,
+                    "MUY MALO": 5,
+                    "NUEVO": 196,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "ALTO BIAVO": {
+                    "total": 949,
+                    "BUENO": 630,
+                    "REGULAR": 109,
+                    "MALO": 80,
+                    "MUY MALO": 0,
+                    "NUEVO": 130,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "SAN RAFAEL": {
+                    "total": 667,
+                    "BUENO": 473,
+                    "REGULAR": 89,
+                    "MALO": 68,
+                    "MUY MALO": 0,
+                    "NUEVO": 37,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "BAJO BIAVO": {
+                    "total": 1333,
+                    "BUENO": 794,
+                    "REGULAR": 218,
+                    "MALO": 166,
+                    "MUY MALO": 0,
+                    "NUEVO": 151,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "SAN JOSE DE SISA": {
+                    "total": 2713,
+                    "BUENO": 1179,
+                    "REGULAR": 916,
+                    "MALO": 358,
+                    "MUY MALO": 9,
+                    "NUEVO": 197,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 53
+                },
+                "SANTA ROSA": {
+                    "total": 437,
+                    "BUENO": 171,
+                    "REGULAR": 147,
+                    "MALO": 41,
+                    "MUY MALO": 0,
+                    "NUEVO": 72,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 6
+                },
+                "SHATOJA": {
+                    "total": 119,
+                    "BUENO": 44,
+                    "REGULAR": 32,
+                    "MALO": 19,
+                    "MUY MALO": 0,
+                    "NUEVO": 20,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "SAN MARTIN": {
+                    "total": 622,
+                    "BUENO": 257,
+                    "REGULAR": 198,
+                    "MALO": 72,
+                    "MUY MALO": 1,
+                    "NUEVO": 75,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 19
+                },
+                "AGUA BLANCA": {
+                    "total": 256,
+                    "BUENO": 109,
+                    "REGULAR": 69,
+                    "MALO": 37,
+                    "MUY MALO": 0,
+                    "NUEVO": 38,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 3
+                },
+                "SAPOSOA": {
+                    "total": 4218,
+                    "BUENO": 2937,
+                    "REGULAR": 606,
+                    "MALO": 455,
+                    "MUY MALO": 2,
+                    "NUEVO": 218,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "SACANCHE": {
+                    "total": 589,
+                    "BUENO": 391,
+                    "REGULAR": 107,
+                    "MALO": 61,
+                    "MUY MALO": 0,
+                    "NUEVO": 30,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "EL ESLABON": {
+                    "total": 416,
+                    "BUENO": 287,
+                    "REGULAR": 73,
+                    "MALO": 44,
+                    "MUY MALO": 0,
+                    "NUEVO": 12,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "ALTO SAPOSOA": {
+                    "total": 485,
+                    "BUENO": 303,
+                    "REGULAR": 100,
+                    "MALO": 56,
+                    "MUY MALO": 0,
+                    "NUEVO": 26,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "PISCOYACU": {
+                    "total": 304,
+                    "BUENO": 219,
+                    "REGULAR": 46,
+                    "MALO": 26,
+                    "MUY MALO": 0,
+                    "NUEVO": 13,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "TINGO DE SAPOSOA": {
+                    "total": 113,
+                    "BUENO": 79,
+                    "REGULAR": 12,
+                    "MALO": 16,
+                    "MUY MALO": 0,
+                    "NUEVO": 6,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "ZAPATERO": {
+                    "total": 516,
+                    "BUENO": 157,
+                    "REGULAR": 196,
+                    "MALO": 84,
+                    "MUY MALO": 1,
+                    "NUEVO": 65,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 13
+                },
+                "BARRANQUITA": {
+                    "total": 560,
+                    "BUENO": 209,
+                    "REGULAR": 194,
+                    "MALO": 105,
+                    "MUY MALO": 0,
+                    "NUEVO": 44,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 8
+                },
+                "TABALOSOS": {
+                    "total": 614,
+                    "BUENO": 218,
+                    "REGULAR": 208,
+                    "MALO": 93,
+                    "MUY MALO": 0,
+                    "NUEVO": 82,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 13
+                },
+                "SAN ROQUE DE CUMBAZA": {
+                    "total": 369,
+                    "BUENO": 139,
+                    "REGULAR": 97,
+                    "MALO": 49,
+                    "MUY MALO": 0,
+                    "NUEVO": 82,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 2
+                },
+                "CAYNARACHI": {
+                    "total": 909,
+                    "BUENO": 340,
+                    "REGULAR": 288,
+                    "MALO": 126,
+                    "MUY MALO": 2,
+                    "NUEVO": 142,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 11
+                },
+                "CUÑUMBUQUI": {
+                    "total": 531,
+                    "BUENO": 179,
+                    "REGULAR": 195,
+                    "MALO": 86,
+                    "MUY MALO": 3,
+                    "NUEVO": 60,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 8
+                },
+                "LAMAS": {
+                    "total": 1720,
+                    "BUENO": 625,
+                    "REGULAR": 623,
+                    "MALO": 190,
+                    "MUY MALO": 5,
+                    "NUEVO": 237,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 40
+                },
+                "ALONSO DE ALVARADO": {
+                    "total": 1189,
+                    "BUENO": 771,
+                    "REGULAR": 240,
+                    "MALO": 108,
+                    "MUY MALO": 1,
+                    "NUEVO": 61,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 7
+                },
+                "PINTO RECODO": {
+                    "total": 668,
+                    "BUENO": 301,
+                    "REGULAR": 213,
+                    "MALO": 65,
+                    "MUY MALO": 1,
+                    "NUEVO": 82,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 6
+                },
+                "RUMISAPA": {
+                    "total": 227,
+                    "BUENO": 90,
+                    "REGULAR": 73,
+                    "MALO": 29,
+                    "MUY MALO": 0,
+                    "NUEVO": 31,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "SHANAO": {
+                    "total": 87,
+                    "BUENO": 32,
+                    "REGULAR": 25,
+                    "MALO": 14,
+                    "MUY MALO": 0,
+                    "NUEVO": 16,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "HUICUNGO": {
+                    "total": 1097,
+                    "BUENO": 770,
+                    "REGULAR": 169,
+                    "MALO": 125,
+                    "MUY MALO": 0,
+                    "NUEVO": 33,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "JUANJUI": {
+                    "total": 2995,
+                    "BUENO": 2119,
+                    "REGULAR": 467,
+                    "MALO": 329,
+                    "MUY MALO": 0,
+                    "NUEVO": 80,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "CAMPANILLA": {
+                    "total": 1080,
+                    "BUENO": 705,
+                    "REGULAR": 209,
+                    "MALO": 124,
+                    "MUY MALO": 0,
+                    "NUEVO": 42,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "PACHIZA": {
+                    "total": 710,
+                    "BUENO": 475,
+                    "REGULAR": 117,
+                    "MALO": 99,
+                    "MUY MALO": 0,
+                    "NUEVO": 19,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "PAJARILLO": {
+                    "total": 759,
+                    "BUENO": 517,
+                    "REGULAR": 120,
+                    "MALO": 99,
+                    "MUY MALO": 0,
+                    "NUEVO": 23,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "MOYOBAMBA": {
+                    "total": 9448,
+                    "BUENO": 7283,
+                    "REGULAR": 1234,
+                    "MALO": 752,
+                    "MUY MALO": 5,
+                    "NUEVO": 152,
+                    "CHATARRA": 2,
+                    "RESIDUO DE APARATO ELECTRONICO": 20
+                },
+                "SORITOR": {
+                    "total": 1548,
+                    "BUENO": 1071,
+                    "REGULAR": 300,
+                    "MALO": 153,
+                    "MUY MALO": 2,
+                    "NUEVO": 17,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 5
+                },
+                "JEPELACIO": {
+                    "total": 2365,
+                    "BUENO": 1652,
+                    "REGULAR": 441,
+                    "MALO": 240,
+                    "MUY MALO": 1,
+                    "NUEVO": 28,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 3
+                },
+                "CALZADA": {
+                    "total": 605,
+                    "BUENO": 433,
+                    "REGULAR": 99,
+                    "MALO": 56,
+                    "MUY MALO": 3,
+                    "NUEVO": 14,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "YANTALO": {
+                    "total": 593,
+                    "BUENO": 458,
+                    "REGULAR": 86,
+                    "MALO": 33,
+                    "MUY MALO": 0,
+                    "NUEVO": 14,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 2
+                },
+                "HABANA": {
+                    "total": 171,
+                    "BUENO": 110,
+                    "REGULAR": 30,
+                    "MALO": 27,
+                    "MUY MALO": 0,
+                    "NUEVO": 1,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 2
+                },
+                "SAN HILARION": {
+                    "total": 490,
+                    "BUENO": 192,
+                    "REGULAR": 186,
+                    "MALO": 72,
+                    "MUY MALO": 3,
+                    "NUEVO": 32,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "PICOTA": {
+                    "total": 3097,
+                    "BUENO": 1260,
+                    "REGULAR": 966,
+                    "MALO": 473,
+                    "MUY MALO": 8,
+                    "NUEVO": 323,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 66
+                },
+                "PILLUANA": {
+                    "total": 128,
+                    "BUENO": 47,
+                    "REGULAR": 40,
+                    "MALO": 25,
+                    "MUY MALO": 0,
+                    "NUEVO": 15,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "TRES UNIDOS": {
+                    "total": 315,
+                    "BUENO": 93,
+                    "REGULAR": 111,
+                    "MALO": 76,
+                    "MUY MALO": 1,
+                    "NUEVO": 30,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "SHAMBOYACU": {
+                    "total": 498,
+                    "BUENO": 171,
+                    "REGULAR": 191,
+                    "MALO": 76,
+                    "MUY MALO": 0,
+                    "NUEVO": 52,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 8
+                },
+                "TINGO DE PONASA": {
+                    "total": 553,
+                    "BUENO": 177,
+                    "REGULAR": 200,
+                    "MALO": 125,
+                    "MUY MALO": 1,
+                    "NUEVO": 44,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 6
+                },
+                "BUENOS AIRES": {
+                    "total": 415,
+                    "BUENO": 153,
+                    "REGULAR": 141,
+                    "MALO": 60,
+                    "MUY MALO": 0,
+                    "NUEVO": 49,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 12
+                },
+                "PUCACACA": {
+                    "total": 377,
+                    "BUENO": 122,
+                    "REGULAR": 125,
+                    "MALO": 88,
+                    "MUY MALO": 2,
+                    "NUEVO": 34,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 6
+                },
+                "SAN CRISTOBAL": {
+                    "total": 66,
+                    "BUENO": 32,
+                    "REGULAR": 22,
+                    "MALO": 5,
+                    "MUY MALO": 0,
+                    "NUEVO": 6,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "CASPIZAPA": {
+                    "total": 158,
+                    "BUENO": 50,
+                    "REGULAR": 56,
+                    "MALO": 35,
+                    "MUY MALO": 0,
+                    "NUEVO": 13,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "NUEVA CAJAMARCA": {
+                    "total": 1908,
+                    "BUENO": 1301,
+                    "REGULAR": 348,
+                    "MALO": 228,
+                    "MUY MALO": 0,
+                    "NUEVO": 26,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 5
+                },
+                "AWAJUN": {
+                    "total": 841,
+                    "BUENO": 624,
+                    "REGULAR": 127,
+                    "MALO": 76,
+                    "MUY MALO": 0,
+                    "NUEVO": 12,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 2
+                },
+                "SAN FERNANDO": {
+                    "total": 435,
+                    "BUENO": 299,
+                    "REGULAR": 96,
+                    "MALO": 34,
+                    "MUY MALO": 0,
+                    "NUEVO": 5,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "PARDO MIGUEL": {
+                    "total": 1034,
+                    "BUENO": 756,
+                    "REGULAR": 158,
+                    "MALO": 107,
+                    "MUY MALO": 1,
+                    "NUEVO": 11,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "YURACYACU": {
+                    "total": 484,
+                    "BUENO": 385,
+                    "REGULAR": 71,
+                    "MALO": 20,
+                    "MUY MALO": 1,
+                    "NUEVO": 6,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "ELIAS SOPLIN VARGAS": {
+                    "total": 618,
+                    "BUENO": 427,
+                    "REGULAR": 100,
+                    "MALO": 78,
+                    "MUY MALO": 0,
+                    "NUEVO": 11,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "RIOJA": {
+                    "total": 1639,
+                    "BUENO": 1148,
+                    "REGULAR": 275,
+                    "MALO": 185,
+                    "MUY MALO": 2,
+                    "NUEVO": 24,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 5
+                },
+                "YORONGOS": {
+                    "total": 208,
+                    "BUENO": 144,
+                    "REGULAR": 43,
+                    "MALO": 17,
+                    "MUY MALO": 0,
+                    "NUEVO": 4,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "POSIC": {
+                    "total": 54,
+                    "BUENO": 39,
+                    "REGULAR": 6,
+                    "MALO": 8,
+                    "MUY MALO": 0,
+                    "NUEVO": 0,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "CACATACHI": {
+                    "total": 260,
+                    "BUENO": 107,
+                    "REGULAR": 72,
+                    "MALO": 44,
+                    "MUY MALO": 0,
+                    "NUEVO": 36,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "CHAZUTA": {
+                    "total": 1012,
+                    "BUENO": 306,
+                    "REGULAR": 352,
+                    "MALO": 183,
+                    "MUY MALO": 1,
+                    "NUEVO": 154,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 16
+                },
+                "PAPAPLAYA": {
+                    "total": 659,
+                    "BUENO": 219,
+                    "REGULAR": 184,
+                    "MALO": 122,
+                    "MUY MALO": 1,
+                    "NUEVO": 119,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 14
+                },
+                "TARAPOTO": {
+                    "total": 11783,
+                    "BUENO": 10780,
+                    "REGULAR": 623,
+                    "MALO": 222,
+                    "MUY MALO": 4,
+                    "NUEVO": 141,
+                    "CHATARRA": 1,
+                    "RESIDUO DE APARATO ELECTRONICO": 12
+                },
+                "HUIMBAYOC": {
+                    "total": 593,
+                    "BUENO": 207,
+                    "REGULAR": 184,
+                    "MALO": 96,
+                    "MUY MALO": 3,
+                    "NUEVO": 87,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 16
+                },
+                "SAUCE": {
+                    "total": 400,
+                    "BUENO": 173,
+                    "REGULAR": 122,
+                    "MALO": 62,
+                    "MUY MALO": 1,
+                    "NUEVO": 35,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 7
+                },
+                "MORALES": {
+                    "total": 974,
+                    "BUENO": 362,
+                    "REGULAR": 326,
+                    "MALO": 185,
+                    "MUY MALO": 4,
+                    "NUEVO": 77,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 20
+                },
+                "CHIPURANA": {
+                    "total": 266,
+                    "BUENO": 129,
+                    "REGULAR": 76,
+                    "MALO": 33,
+                    "MUY MALO": 2,
+                    "NUEVO": 22,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "LA BANDA DE SHILCAYO": {
+                    "total": 1834,
+                    "BUENO": 757,
+                    "REGULAR": 593,
+                    "MALO": 308,
+                    "MUY MALO": 7,
+                    "NUEVO": 142,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 27
+                },
+                "ALBERTO LEVEAU": {
+                    "total": 93,
+                    "BUENO": 36,
+                    "REGULAR": 22,
+                    "MALO": 20,
+                    "MUY MALO": 0,
+                    "NUEVO": 14,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "EL PORVENIR": {
+                    "total": 144,
+                    "BUENO": 47,
+                    "REGULAR": 40,
+                    "MALO": 31,
+                    "MUY MALO": 0,
+                    "NUEVO": 24,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 2
+                },
+                "JUAN GUERRA": {
+                    "total": 309,
+                    "BUENO": 110,
+                    "REGULAR": 113,
+                    "MALO": 55,
+                    "MUY MALO": 0,
+                    "NUEVO": 27,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "SAN ANTONIO": {
+                    "total": 217,
+                    "BUENO": 83,
+                    "REGULAR": 64,
+                    "MALO": 35,
+                    "MUY MALO": 0,
+                    "NUEVO": 34,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 1
+                },
+                "SHAPAJA": {
+                    "total": 125,
+                    "BUENO": 49,
+                    "REGULAR": 32,
+                    "MALO": 29,
+                    "MUY MALO": 0,
+                    "NUEVO": 11,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 4
+                },
+                "TOCACHE": {
+                    "total": 6135,
+                    "BUENO": 5143,
+                    "REGULAR": 240,
+                    "MALO": 74,
+                    "MUY MALO": 279,
+                    "NUEVO": 399,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "UCHIZA": {
+                    "total": 1536,
+                    "BUENO": 1211,
+                    "REGULAR": 101,
+                    "MALO": 28,
+                    "MUY MALO": 81,
+                    "NUEVO": 115,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "POLVORA": {
+                    "total": 1004,
+                    "BUENO": 763,
+                    "REGULAR": 68,
+                    "MALO": 21,
+                    "MUY MALO": 66,
+                    "NUEVO": 86,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "NUEVO PROGRESO": {
+                    "total": 940,
+                    "BUENO": 714,
+                    "REGULAR": 71,
+                    "MALO": 23,
+                    "MUY MALO": 69,
+                    "NUEVO": 63,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                },
+                "SHUNTE": {
+                    "total": 106,
+                    "BUENO": 81,
+                    "REGULAR": 8,
+                    "MALO": 2,
+                    "MUY MALO": 7,
+                    "NUEVO": 8,
+                    "CHATARRA": 0,
+                    "RESIDUO DE APARATO ELECTRONICO": 0
+                }
+            };
+
+            let statsChartEquipInstance = null;
+
+            radioButtonsEquip.forEach(radio => {
+                radio.addEventListener('change', actualizarTablaEquip);
+            });
+
+            function actualizarTablaEquip() {
+                const selectedView = document.querySelector('input[name="viewTypeEquip"]:checked').value;
+                statsTableBodyEquip.innerHTML = '';
+
+                let datosAMostrar = {};
+                if (selectedView === 'provincia') {
+                    tableHeaderLocationEquip.textContent = "Provincia";
+                    datosAMostrar = provinciasEquip;
+                } else {
+                    tableHeaderLocationEquip.textContent = "Distrito";
+                    datosAMostrar = distritosEquip;
+                }
+
+                const datosOrdenados = Object.entries(datosAMostrar)
+                    .sort((a, b) => b[1] - a[1]);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBodyEquip.innerHTML = `<tr><td colspan="3" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                // Total general del conjunto mostrado (provincias o distritos), usado como base del porcentaje
+                const totalGeneralEquip = datosOrdenados.reduce((sum, [, total]) => sum + total, 0);
+
+                datosOrdenados.forEach(([loc, total]) => {
+                    const porcentaje = totalGeneralEquip > 0 ? (total / totalGeneralEquip) * 100 : 0;
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${total.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge">${porcentaje.toFixed(1)}%</span></td>
+                    `;
+                    statsTableBodyEquip.appendChild(row);
+                });
+
+                actualizarGraficoEquip(datosOrdenados, totalGeneralEquip);
+                actualizarTablaEstado(selectedView);
+            }
+
+            function actualizarGraficoEquip(datosOrdenados, totalGeneralEquip) {
+                const labels = datosOrdenados.map(item => item[0]);
+                const values = datosOrdenados.map(item => item[1]);
+
+                const ctx = document.getElementById('statsChartEquip').getContext('2d');
+
+                if (statsChartEquipInstance) {
+                    statsChartEquipInstance.destroy();
+                }
+
+                statsChartEquipInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: values,
+                            backgroundColor: '#1b4f93',
+                            hoverBackgroundColor: '#2b6cb0',
+                            borderRadius: 10,
+                            borderSkipped: false,
+                            barPercentage: 0.6,
+                            categoryPercentage: 0.8
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const pct = totalGeneralEquip > 0 ? (context.raw / totalGeneralEquip) * 100 : 0;
+                                        return ` Total: ${context.raw.toLocaleString()} (${pct.toFixed(1)}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.1)',
+                                    borderDash: [4, 4],
+                                    drawTicks: false
+                                },
+                                ticks: {
+                                    color: '#9ca3af',
+                                    font: { family: 'Segoe UI', size: 11 },
+                                    callback: function(value) { return value.toLocaleString(); }
+                                },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: {
+                                    color: '#e5e7eb',
+                                    font: { family: 'Segoe UI', size: 11, weight: 'bold' }
+                                },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+
+            // ================================================================
+// SECCIÓN: ESTADO DEL EQUIPAMIENTO
+            // ================================================================
+            const ESTADOS_EQUIPO = ["BUENO", "REGULAR", "MALO", "MUY MALO", "NUEVO", "CHATARRA", "RESIDUO DE APARATO ELECTRONICO"];
+            const ESTADOS_EQUIPO_COLORES = {
+                "BUENO": { bg: "#43a047", hover: "#66bb6a", text: "#2e7d32", badgeBg: "#e8f5e9" },
+                "REGULAR": { bg: "#fb8c00", hover: "#ffa726", text: "#ef6c00", badgeBg: "#fff3e0" },
+                "MALO": { bg: "#e53935", hover: "#ef5350", text: "#c62828", badgeBg: "#ffebee" },
+                "MUY MALO": { bg: "#8e24aa", hover: "#ab47bc", text: "#7b1fa2", badgeBg: "#f3e5f5" },
+                "NUEVO": { bg: "#1e88e5", hover: "#42a5f5", text: "#1565c0", badgeBg: "#e3f2fd" },
+                "CHATARRA": { bg: "#757575", hover: "#9e9e9e", text: "#616161", badgeBg: "#f5f5f5" },
+                "RESIDUO DE APARATO ELECTRONICO": { bg: "#00acc1", hover: "#26c6da", text: "#00838f", badgeBg: "#e0f7fa" }
+            };
+
+            const statsTableBodyEstado = document.getElementById('statsTableBodyEstado');
+            const tableHeaderLocationEstado = document.getElementById('tableHeaderLocationEstado');
+            let statsChartEstadoInstance = null;
+
+            function actualizarTablaEstado(selectedView) {
+                statsTableBodyEstado.innerHTML = '';
+                const datosExtra = selectedView === 'provincia' ? equipEstadoProvincia : equipEstadoDistrito;
+                tableHeaderLocationEstado.textContent = selectedView === 'provincia' ? "Provincia" : "Distrito";
+
+                const datosOrdenados = Object.entries(datosExtra)
+                    .sort((a, b) => b[1].total - a[1].total);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBodyEstado.innerHTML = `<tr><td colspan="9" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                datosOrdenados.forEach(([loc, info]) => {
+                    const cells = ESTADOS_EQUIPO.map(estado => {
+                        const count = info[estado] || 0;
+                        const pct = info.total > 0 ? (count / info.total) * 100 : 0;
+                        const c = ESTADOS_EQUIPO_COLORES[estado];
+                        return `<td class="text-right">
+                            <div style="font-weight:bold; color:${c.text};">${count.toLocaleString()}</div>
+                            <span class="percent-badge" style="background-color:${c.badgeBg}; color:${c.text}; margin-top:2px;">${pct.toFixed(1)}%</span>
+                        </td>`;
+                    }).join('');
+
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        ${cells}
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${info.total.toLocaleString()}</td>
+                    `;
+                    statsTableBodyEstado.appendChild(row);
+                });
+
+                actualizarGraficoEstado(datosOrdenados);
+            }
+
+            function actualizarGraficoEstado(datosOrdenados) {
+                const labels = datosOrdenados.map(item => item[0]);
+                const ctx = document.getElementById('statsChartEstado').getContext('2d');
+
+                if (statsChartEstadoInstance) {
+                    statsChartEstadoInstance.destroy();
+                }
+
+                const datasets = ESTADOS_EQUIPO.map(estado => {
+                    const c = ESTADOS_EQUIPO_COLORES[estado];
+                    return {
+                        label: estado.charAt(0) + estado.slice(1).toLowerCase(),
+                        data: datosOrdenados.map(item => item[1][estado] || 0),
+                        backgroundColor: c.bg,
+                        hoverBackgroundColor: c.hover,
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                });
+
+                statsChartEstadoInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: datasets
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11 } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const loc = context.label;
+                                        const info = datosOrdenados.find(d => d[0] === loc)[1];
+                                        const pct = info.total > 0 ? (context.raw / info.total) * 100 : 0;
+                                        return ` ${context.dataset.label}: ${context.raw.toLocaleString()} (${pct.toFixed(1)}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: 'rgba(255, 255, 255, 0.1)', borderDash: [4, 4], drawTicks: false },
+                                ticks: { color: '#9ca3af', font: { family: 'Segoe UI', size: 11 } },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11, weight: 'bold' } },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+
+            // ================================================================
+            // PROCESAMIENTO EXCLUSIVO: HÁBITOS ALIMENTICIOS (CON NÚMERO Y CALIDAD)
+            // ================================================================
+            const statsTableBodyHabitos = document.getElementById('statsTableBodyHabitos');
+            const tableHeaderLocationHabitos = document.getElementById('tableHeaderLocationHabitos');
+            const radioButtonsHabitos = document.querySelectorAll('input[name="viewTypeHabitos"]');
+            const selectMetricHabitos = document.getElementById('habitoChartMetric');
+
+            const datosHabitosRaw = [
+                { prov: "SAN MARTIN", dist: "TARAPOTO", comidas: "Menos de 3 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "SAN MARTIN", dist: "TARAPOTO", comidas: "Menos de 3 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "EL DORADO", dist: "SHATOJA", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "EL DORADO", dist: "SAN JOSE DE SISA", comidas: "De 3 a 5 comidas al día", calidad: "Regular", sexo: "Masculino" },
+                { prov: "LAMAS", dist: "TABALOSOS", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "MARISCAL CACERES", dist: "JUANJUI", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "MOYOBAMBA", dist: "JEPELACIO", comidas: "De 3 a 5 comidas al día", calidad: "Regular", sexo: "Masculino" },
+                { prov: "MOYOBAMBA", dist: "JEPELACIO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "MOYOBAMBA", dist: "SORITOR", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "RIOJA", dist: "NUEVA CAJAMARCA", comidas: "De 3 a 5 comidas al día", calidad: "Regular", sexo: "Masculino" },
+                { prov: "RIOJA", dist: "NUEVA CAJAMARCA", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "RIOJA", dist: "NUEVA CAJAMARCA", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "RIOJA", dist: "NUEVA CAJAMARCA", comidas: "De 3 a 5 comidas al día", calidad: "Regular", sexo: "Masculino" },
+                { prov: "SAN MARTIN", dist: "LA BANDA DE SHILCAYO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "SAN MARTIN", dist: "TARAPOTO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Masculino" },
+                { prov: "BELLAVISTA", dist: "BAJO BIAVO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "EL DORADO", dist: "SAN JOSE DE SISA", comidas: "De 3 a 5 comidas al día", calidad: "Regular", sexo: "Femenino" },
+                { prov: "LAMAS", dist: "ALONSO DE ALVARADO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "MARISCAL CACERES", dist: "JUANJUI", comidas: "De 3 a 5 comidas al día", calidad: "Regular", sexo: "Femenino" },
+                { prov: "MOYOBAMBA", dist: "MOYOBAMBA", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "MOYOBAMBA", dist: "MOYOBAMBA", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "MOYOBAMBA", dist: "MOYOBAMBA", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "SAN MARTIN", dist: "TARAPOTO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "SAN MARTIN", dist: "LA BANDA DE SHILCAYO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" },
+                { prov: "TOCACHE", dist: "NUEVO PROGRESO", comidas: "De 3 a 5 comidas al día", calidad: "Buena", sexo: "Femenino" }
+            ];
+
+            let statsChartHabitosInstance = null;
+
+            radioButtonsHabitos.forEach(radio => {
+                radio.addEventListener('change', actualizarTablaHabitos);
+            });
+
+            selectMetricHabitos.addEventListener('change', actualizarTablaHabitos);
+
+            function actualizarTablaHabitos() {
+                const selectedView = document.querySelector('input[name="viewTypeHabitos"]:checked').value;
+                const selectedMetric = selectMetricHabitos.value;
+                statsTableBodyHabitos.innerHTML = '';
+
+                let agregados = {}; // { Location: { f: 0, m: 0, c_menos3: 0, c_3a5: 0, q_buena: 0, q_regular: 0, total: 0 } }
+
+                datosHabitosRaw.forEach(item => {
+                    const key = selectedView === 'provincia' ? item.prov : item.dist;
+                    if (!agregados[key]) {
+                        agregados[key] = { f: 0, m: 0, c_menos3: 0, c_3a5: 0, q_buena: 0, q_regular: 0, total: 0 };
+                    }
+
+                    // Sexo
+                    if (item.sexo === 'Femenino') {
+                        agregados[key].f += 1;
+                    } else {
+                        agregados[key].m += 1;
+                    }
+
+                    // Número de Comidas
+                    if (item.comidas.includes("Menos de 3")) {
+                        agregados[key].c_menos3 += 1;
+                    } else {
+                        agregados[key].c_3a5 += 1;
+                    }
+
+                    // Calidad
+                    if (item.calidad === "Buena") {
+                        agregados[key].q_buena += 1;
+                    } else {
+                        agregados[key].q_regular += 1;
+                    }
+
+                    agregados[key].total += 1;
+                });
+
+                const datosOrdenados = Object.entries(agregados)
+                    .sort((a, b) => b[1].total - a[1].total);
+
+                if (datosOrdenados.length === 0) {
+                    statsTableBodyHabitos.innerHTML = `<tr><td colspan="8" style="text-align: center;">No se encontraron datos.</td></tr>`;
+                    return;
+                }
+
+                datosOrdenados.forEach(([loc, counts]) => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${loc}</strong></td>
+                        <td class="text-right" style="color: #e91e63; font-weight: bold;">${counts.f}</td>
+                        <td class="text-right" style="color: #2196f3; font-weight: bold;">${counts.m}</td>
+                        <td class="text-right" style="color: #ff9800; font-weight: bold;">${counts.c_menos3}</td>
+                        <td class="text-right" style="color: #4caf50; font-weight: bold;">${counts.c_3a5}</td>
+                        <td class="text-right" style="color: #9c27b0; font-weight: bold;">${counts.q_buena}</td>
+                        <td class="text-right" style="color: #795548; font-weight: bold;">${counts.q_regular}</td>
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${counts.total}</td>
+                    `;
+                    statsTableBodyHabitos.appendChild(row);
+                });
+
+                actualizarGraficoHabitos(datosOrdenados, selectedMetric);
+                actualizarTablaGeneroHabitos();
+            }
+
+            function actualizarGraficoHabitos(datosOrdenados, selectedMetric) {
+                const labels = datosOrdenados.map(item => item[0]);
+                let dataset1 = { label: '', data: [], backgroundColor: '', hoverBackgroundColor: '' };
+                let dataset2 = { label: '', data: [], backgroundColor: '', hoverBackgroundColor: '' };
+
+                if (selectedMetric === 'sexo') {
+                    dataset1 = {
+                        label: 'Femenino',
+                        data: datosOrdenados.map(item => item[1].f),
+                        backgroundColor: '#e91e63',
+                        hoverBackgroundColor: '#ff4081',
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                    dataset2 = {
+                        label: 'Masculino',
+                        data: datosOrdenados.map(item => item[1].m),
+                        backgroundColor: '#2196f3',
+                        hoverBackgroundColor: '#00b0ff',
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                } else if (selectedMetric === 'comidas') {
+                    dataset1 = {
+                        label: 'Menos de 3 comidas/día',
+                        data: datosOrdenados.map(item => item[1].c_menos3),
+                        backgroundColor: '#ff9800',
+                        hoverBackgroundColor: '#ffb74d',
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                    dataset2 = {
+                        label: '3 a 5 comidas/día',
+                        data: datosOrdenados.map(item => item[1].c_3a5),
+                        backgroundColor: '#4caf50',
+                        hoverBackgroundColor: '#81c784',
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                } else if (selectedMetric === 'calidad') {
+                    dataset1 = {
+                        label: 'Calidad Buena',
+                        data: datosOrdenados.map(item => item[1].q_buena),
+                        backgroundColor: '#9c27b0',
+                        hoverBackgroundColor: '#ba68c8',
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                    dataset2 = {
+                        label: 'Calidad Regular',
+                        data: datosOrdenados.map(item => item[1].q_regular),
+                        backgroundColor: '#795548',
+                        hoverBackgroundColor: '#a1887f',
+                        borderRadius: 6,
+                        barPercentage: 0.6,
+                        categoryPercentage: 0.8
+                    };
+                }
+
+                const ctx = document.getElementById('statsChartHabitos').getContext('2d');
+
+                if (statsChartHabitosInstance) {
+                    statsChartHabitosInstance.destroy();
+                }
+
+                statsChartHabitosInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [dataset1, dataset2]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { 
+                                display: true,
+                                labels: {
+                                    color: '#e5e7eb',
+                                    font: { family: 'Segoe UI', size: 11 }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.1)',
+                                    borderDash: [4, 4],
+                                    drawTicks: false
+                                },
+                                ticks: {
+                                    color: '#9ca3af',
+                                    font: { family: 'Segoe UI', size: 11 },
+                                    stepSize: 1
+                                },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: {
+                                    color: '#e5e7eb',
+                                    font: { family: 'Segoe UI', size: 11, weight: 'bold' }
+                                },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+
+
+            // ================================================================
+            // SECCIÓN: NÚMERO DE COMIDAS Y CALIDAD POR GÉNERO (Hábitos Alimenticios)
+            // ================================================================
+            const statsTableBodyGeneroHabitos = document.getElementById('statsTableBodyGeneroHabitos');
+            let statsChartGeneroHabitosInstance = null;
+
+            function actualizarTablaGeneroHabitos() {
+                statsTableBodyGeneroHabitos.innerHTML = '';
+
+                const resumen = {
+                    "Femenino": { c_menos3: 0, c_3a5: 0, q_buena: 0, q_regular: 0, total: 0 },
+                    "Masculino": { c_menos3: 0, c_3a5: 0, q_buena: 0, q_regular: 0, total: 0 }
+                };
+
+                datosHabitosRaw.forEach(item => {
+                    const g = resumen[item.sexo];
+                    if (item.comidas.includes("Menos de 3")) {
+                        g.c_menos3 += 1;
+                    } else {
+                        g.c_3a5 += 1;
+                    }
+                    if (item.calidad === "Buena") {
+                        g.q_buena += 1;
+                    } else {
+                        g.q_regular += 1;
+                    }
+                    g.total += 1;
+                });
+
+                const generos = ["Femenino", "Masculino"];
+                const coloresGenero = { "Femenino": "#e91e63", "Masculino": "#2196f3" };
+
+                generos.forEach(genero => {
+                    const g = resumen[genero];
+                    const pctMenos3 = g.total > 0 ? (g.c_menos3 / g.total) * 100 : 0;
+                    const pct3a5 = g.total > 0 ? (g.c_3a5 / g.total) * 100 : 0;
+                    const pctBuena = g.total > 0 ? (g.q_buena / g.total) * 100 : 0;
+                    const pctRegular = g.total > 0 ? (g.q_regular / g.total) * 100 : 0;
+
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong style="color:${coloresGenero[genero]};">${genero}</strong></td>
+                        <td class="text-right" style="color:#ef6c00; font-weight:bold;">${g.c_menos3.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge" style="background-color:#fff3e0; color:#ef6c00;">${pctMenos3.toFixed(1)}%</span></td>
+                        <td class="text-right" style="color:#2e7d32; font-weight:bold;">${g.c_3a5.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge" style="background-color:#e8f5e9; color:#2e7d32;">${pct3a5.toFixed(1)}%</span></td>
+                        <td class="text-right" style="color:#7b1fa2; font-weight:bold;">${g.q_buena.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge" style="background-color:#f3e5f5; color:#7b1fa2;">${pctBuena.toFixed(1)}%</span></td>
+                        <td class="text-right" style="color:#5d4037; font-weight:bold;">${g.q_regular.toLocaleString()}</td>
+                        <td class="text-right"><span class="percent-badge" style="background-color:#efebe9; color:#5d4037;">${pctRegular.toFixed(1)}%</span></td>
+                        <td class="text-right" style="font-weight: bold; color: var(--primary-color);">${g.total.toLocaleString()}</td>
+                    `;
+                    statsTableBodyGeneroHabitos.appendChild(row);
+                });
+
+                actualizarGraficoGeneroHabitos(resumen);
+            }
+
+            function actualizarGraficoGeneroHabitos(resumen) {
+                const generos = ["Femenino", "Masculino"];
+                const ctx = document.getElementById('statsChartGeneroHabitos').getContext('2d');
+
+                if (statsChartGeneroHabitosInstance) {
+                    statsChartGeneroHabitosInstance.destroy();
+                }
+
+                statsChartGeneroHabitosInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: generos,
+                        datasets: [
+                            {
+                                label: 'Menos de 3 comidas/día',
+                                data: generos.map(g => resumen[g].c_menos3),
+                                backgroundColor: '#ff9800',
+                                hoverBackgroundColor: '#ffb74d',
+                                borderRadius: 6,
+                                barPercentage: 0.5,
+                                categoryPercentage: 0.7
+                            },
+                            {
+                                label: '3 a 5 comidas/día',
+                                data: generos.map(g => resumen[g].c_3a5),
+                                backgroundColor: '#4caf50',
+                                hoverBackgroundColor: '#81c784',
+                                borderRadius: 6,
+                                barPercentage: 0.5,
+                                categoryPercentage: 0.7
+                            },
+                            {
+                                label: 'Calidad Buena',
+                                data: generos.map(g => resumen[g].q_buena),
+                                backgroundColor: '#9c27b0',
+                                hoverBackgroundColor: '#ba68c8',
+                                borderRadius: 6,
+                                barPercentage: 0.5,
+                                categoryPercentage: 0.7
+                            },
+                            {
+                                label: 'Calidad Regular',
+                                data: generos.map(g => resumen[g].q_regular),
+                                backgroundColor: '#795548',
+                                hoverBackgroundColor: '#a1887f',
+                                borderRadius: 6,
+                                barPercentage: 0.5,
+                                categoryPercentage: 0.7
+                            }
+                        ]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: true,
+                                labels: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11 } }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const g = resumen[context.label];
+                                        const pct = g.total > 0 ? (context.raw / g.total) * 100 : 0;
+                                        return ` ${context.dataset.label}: ${context.raw.toLocaleString()} (${pct.toFixed(1)}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                grid: { color: 'rgba(255, 255, 255, 0.1)', borderDash: [4, 4], drawTicks: false },
+                                ticks: { color: '#9ca3af', font: { family: 'Segoe UI', size: 11 }, stepSize: 1 },
+                                border: { display: false }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: { color: '#e5e7eb', font: { family: 'Segoe UI', size: 11, weight: 'bold' } },
+                                border: { display: false }
+                            }
+                        }
+                    }
+                });
+            }
+        </script>
+    </body>
+    </html>
